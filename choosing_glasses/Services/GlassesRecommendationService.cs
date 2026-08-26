@@ -1,6 +1,5 @@
 ﻿using choosing_glasses.Services;
 using SkiaSharp;
-using System.Diagnostics;
 using System.Text.RegularExpressions;
 #if ANDROID
 using Android.Graphics;
@@ -266,41 +265,20 @@ public sealed class GlassesRecommendationService
         AudiencePreference audience,
         CancellationToken cancellationToken = default)
     {
-        var totalStopwatch = Stopwatch.StartNew();
-        var stageStopwatch = Stopwatch.StartNew();
         using var image = CreateAnalysisBitmap(photoBytes);
         var metrics = ExtractFaceMetrics(image);
-        var localAnalysisDuration = stageStopwatch.Elapsed;
-
-        stageStopwatch.Restart();
         var analysis = await AnalyzeFaceAsync(photoBytes, metrics, cancellationToken);
-        var aiDuration = stageStopwatch.Elapsed;
-
-        var productLoad = await _moySkladProductService.GetFrameProductsAsync(
+        var stockItems = await _moySkladProductService.GetFrameProductsAsync(
             category,
             ExpandPreferredShapes(analysis),
             audience,
             cancellationToken);
-
-        stageStopwatch.Restart();
-        var items = await RankCatalogAsync(photoBytes, productLoad.Products, category, analysis, audience, cancellationToken);
-        var rankingDuration = stageStopwatch.Elapsed;
-        totalStopwatch.Stop();
-
-        var timings = new RecommendationTimings(
-            localAnalysisDuration,
-            aiDuration,
-            productLoad.DictionariesDuration,
-            productLoad.ProductsDuration,
-            rankingDuration,
-            totalStopwatch.Elapsed,
-            productLoad.CacheHit);
+        var items = await RankCatalogAsync(photoBytes, stockItems, category, analysis, audience, cancellationToken);
 
         return new RecommendationSessionResult(
             analysis,
             items,
-            category == GlassesCategory.Sun ? "Солнцезащитные очки" : "Оправа для зрения",
-            timings);
+            category == GlassesCategory.Sun ? "Солнцезащитные очки" : "Оправа для зрения");
     }
 
     private async Task<FaceAnalysisResult> AnalyzeFaceAsync(
@@ -1146,32 +1124,7 @@ public sealed record PhotoValidationResult(bool IsValid, string? ErrorMessage);
 public sealed record RecommendationSessionResult(
     FaceAnalysisResult Analysis,
     IReadOnlyList<FrameRecommendation> Recommendations,
-    string Title,
-    RecommendationTimings Timings);
-
-public sealed class RecommendationTimings(
-    TimeSpan localAnalysisDuration,
-    TimeSpan aiDuration,
-    TimeSpan moySkladDictionariesDuration,
-    TimeSpan moySkladProductsDuration,
-    TimeSpan rankingDuration,
-    TimeSpan selectionTotalDuration,
-    bool moySkladCacheHit)
-{
-    public TimeSpan LocalAnalysisDuration { get; } = localAnalysisDuration;
-    public TimeSpan AiDuration { get; } = aiDuration;
-    public TimeSpan MoySkladDictionariesDuration { get; } = moySkladDictionariesDuration;
-    public TimeSpan MoySkladProductsDuration { get; } = moySkladProductsDuration;
-    public TimeSpan RankingDuration { get; } = rankingDuration;
-    public TimeSpan SelectionTotalDuration { get; } = selectionTotalDuration;
-    public bool MoySkladCacheHit { get; } = moySkladCacheHit;
-    public TimeSpan ResultsPresentationDuration { get; private set; }
-
-    public void SetResultsPresentationDuration(TimeSpan duration)
-    {
-        ResultsPresentationDuration = duration;
-    }
-}
+    string Title);
 
 public sealed record FaceAnalysisResult(
     FaceShape FaceShape,

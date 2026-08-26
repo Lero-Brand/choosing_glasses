@@ -45,22 +45,6 @@
                            HeightRequest="220" />
                 </Border>
 
-                <Border BackgroundColor="#FFFFFF"
-                        Stroke="#D9DEEA"
-                        StrokeShape="RoundRectangle 16"
-                        Padding="12">
-                    <VerticalStackLayout Spacing="4">
-                        <Label Text="Замеры подбора"
-                               TextColor="#11172B"
-                               FontSize="14"
-                               FontAttributes="Bold" />
-                        <Label x:Name="TimingsLabel"
-                               TextColor="#50586E"
-                               FontSize="12"
-                               LineBreakMode="WordWrap" />
-                    </VerticalStackLayout>
-                </Border>
-
                 <VerticalStackLayout x:Name="ResultsStack"
                                      Spacing="8" />
             </VerticalStackLayout>

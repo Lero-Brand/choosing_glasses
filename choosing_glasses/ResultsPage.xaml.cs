@@ -17,36 +17,12 @@ public partial class ResultsPage : ContentPage
         AnalysisFaceShapeLabel.Text = $"Форма лица: {session.Analysis.FaceShapeText}";
         AnalysisEyeSetLabel.Text = $"Посадка глаз: {session.Analysis.EyeSetText}";
         AnalysisShapesLabel.Text = $"Подходящие формы: {string.Join(", ", session.Analysis.RecommendedShapes.Select(GlassesRecommendationService.ShapeLabel))}";
-        UpdateTimingsLabel();
 
         foreach (var item in session.Recommendations)
         {
             ResultsStack.Children.Add(CreateRecommendationCard(item));
         }
     }
-
-    public void SetPresentationDuration(TimeSpan duration)
-    {
-        _session.Timings.SetResultsPresentationDuration(duration);
-        UpdateTimingsLabel();
-    }
-
-    private void UpdateTimingsLabel()
-    {
-        var timings = _session.Timings;
-        var cacheSuffix = timings.MoySkladCacheHit ? " (кеш)" : string.Empty;
-        var total = timings.SelectionTotalDuration + timings.ResultsPresentationDuration;
-        TimingsLabel.Text =
-            $"AI: {FormatDuration(timings.AiDuration)} · " +
-            $"Справочники МС: {FormatDuration(timings.MoySkladDictionariesDuration)} · " +
-            $"Товары МС: {FormatDuration(timings.MoySkladProductsDuration)}{cacheSuffix}\n" +
-            $"Локальный анализ: {FormatDuration(timings.LocalAnalysisDuration)} · " +
-            $"Ранжирование: {FormatDuration(timings.RankingDuration)} · " +
-            $"Показ: {FormatDuration(timings.ResultsPresentationDuration)} · " +
-            $"Всего: {FormatDuration(total)}";
-    }
-
-    private static string FormatDuration(TimeSpan duration) => $"{duration.TotalSeconds:0.00} с";
 
     protected override void OnAppearing()
     {
