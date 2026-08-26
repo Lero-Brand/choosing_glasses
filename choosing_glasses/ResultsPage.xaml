@@ -1,0 +1,105 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="choosing_glasses.ResultsPage"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="#E6E9F0">
+
+    <Grid>
+        <ScrollView>
+            <VerticalStackLayout Padding="14,16"
+                                 Spacing="12">
+                <Grid ColumnDefinitions="52,*,52"
+                      VerticalOptions="Center">
+                    <ImageButton Source="back_arrow.svg"
+                                 Clicked="OnBackClicked"
+                                 WidthRequest="52"
+                                 HeightRequest="52"
+                                 Padding="10"
+                                 BackgroundColor="White"
+                                 CornerRadius="16"
+                                 HorizontalOptions="Start"
+                                 VerticalOptions="Center" />
+
+                    <Button Grid.Column="2"
+                            Text="i"
+                            Clicked="OnInfoClicked"
+                            WidthRequest="44"
+                            HeightRequest="44"
+                            Padding="0"
+                            BackgroundColor="#5B64FF"
+                            TextColor="White"
+                            FontSize="20"
+                            CornerRadius="22"
+                            FontAttributes="Bold"
+                            HorizontalOptions="End"
+                            VerticalOptions="Center" />
+                </Grid>
+
+                <Border BackgroundColor="#151A2D"
+                        Stroke="#151A2D"
+                        StrokeShape="RoundRectangle 24"
+                        Padding="10">
+                    <Image x:Name="PreviewImage"
+                           Aspect="AspectFill"
+                           HeightRequest="220" />
+                </Border>
+
+                <VerticalStackLayout x:Name="ResultsStack"
+                                     Spacing="8" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <Grid x:Name="AnalysisOverlay"
+              IsVisible="False"
+              BackgroundColor="#660E1324"
+              Padding="20">
+            <Grid.GestureRecognizers>
+                <TapGestureRecognizer Tapped="OnAnalysisBackdropTapped" />
+            </Grid.GestureRecognizers>
+            <Border BackgroundColor="White"
+                    StrokeThickness="0"
+                    StrokeShape="RoundRectangle 24"
+                    Padding="20"
+                    VerticalOptions="Center"
+                    HorizontalOptions="Center"
+                    MaximumWidthRequest="420">
+                <VerticalStackLayout Spacing="16">
+                    <Grid ColumnDefinitions="*,40"
+                          VerticalOptions="Center">
+                        <Label Text="Анализ"
+                               TextColor="#11172B"
+                               FontSize="22"
+                               FontAttributes="Bold"
+                               VerticalTextAlignment="Center" />
+                        <Button Grid.Column="1"
+                                Text="✕"
+                                Clicked="OnAnalysisCloseClicked"
+                                WidthRequest="40"
+                                HeightRequest="40"
+                                Padding="0"
+                                BackgroundColor="#EEF0FF"
+                                TextColor="#5B64FF"
+                                FontSize="18"
+                                CornerRadius="20"
+                                HorizontalOptions="End"
+                                VerticalOptions="Center" />
+                    </Grid>
+
+                    <Label x:Name="AnalysisFaceShapeLabel"
+                           TextColor="#11172B"
+                           FontSize="16"
+                           LineBreakMode="WordWrap" />
+                    <Label x:Name="AnalysisEyeSetLabel"
+                           TextColor="#11172B"
+                           FontSize="16"
+                           LineBreakMode="WordWrap" />
+                    <Label x:Name="AnalysisShapesLabel"
+                           TextColor="#50586E"
+                           FontSize="15"
+                           LineBreakMode="WordWrap" />
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
+    </Grid>
+</ContentPage>

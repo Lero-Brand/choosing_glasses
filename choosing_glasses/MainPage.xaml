@@ -1,0 +1,238 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+             x:Class="choosing_glasses.MainPage"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="#E6E9F0">
+
+    <Grid x:Name="RootGrid"
+          RowDefinitions="Auto,Auto,*,Auto,Auto"
+          RowSpacing="10">
+        <Border x:Name="HeaderBorder"
+                BackgroundColor="White"
+                StrokeThickness="0"
+                Padding="16,10,16,10">
+            <Grid ColumnDefinitions="Auto,*"
+                  ColumnSpacing="12">
+                <Border x:Name="LogoBorder"
+                        WidthRequest="42"
+                        HeightRequest="42"
+                        BackgroundColor="#F4F6FB"
+                        Stroke="#DDE3F2"
+                        StrokeShape="RoundRectangle 21"
+                        Padding="0">
+                    <Image Source="vid_logo.jpg"
+                           Aspect="AspectFill"
+                           Margin="-4" />
+                </Border>
+
+                <Grid Grid.Column="1"
+                      RowDefinitions="Auto,Auto"
+                      RowSpacing="0"
+                      VerticalOptions="Center">
+                    <Label x:Name="TitleLabel"
+                           Text="Vid"
+                           TextColor="#11172B"
+                           FontSize="18"
+                           FontAttributes="Bold"
+                           VerticalTextAlignment="Center" />
+                    <Label x:Name="SubtitleLabel"
+                           Grid.Row="1"
+                           Text="по для оптик"
+                           TextColor="#7C8398"
+                           FontSize="12"
+                           VerticalTextAlignment="Center" />
+                </Grid>
+            </Grid>
+        </Border>
+
+        <Label Grid.Row="1"
+               x:Name="HintLabel"
+               Text="Смотрите прямо в камеру"
+               TextColor="#5B6480"
+               FontSize="12"
+               HorizontalTextAlignment="Center" />
+
+        <Border x:Name="CameraBorder"
+                Grid.Row="2"
+                Margin="14,0"
+                BackgroundColor="#151A2D"
+                StrokeThickness="0"
+                StrokeShape="RoundRectangle 28"
+                Padding="0"
+                MinimumHeightRequest="340"
+                HorizontalOptions="Fill"
+                VerticalOptions="Fill">
+            <Grid>
+                <toolkit:CameraView x:Name="CameraPreview"
+                                    HorizontalOptions="Fill"
+                                    VerticalOptions="Fill" />
+
+                <Grid x:Name="PlaceholderLayer"
+                      BackgroundColor="#1D2238"
+                      IsVisible="False">
+                    <Label x:Name="PlaceholderLabel"
+                           Text="Камера недоступна"
+                           TextColor="White"
+                           FontSize="20"
+                           FontAttributes="Bold"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center" />
+                </Grid>
+
+                <GraphicsView x:Name="GuideView"
+                              InputTransparent="True" />
+
+                <BoxView x:Name="ScanLine"
+                         IsVisible="False"
+                         Color="#75FFE5"
+                         HeightRequest="2"
+                         WidthRequest="156"
+                         HorizontalOptions="Center"
+                         VerticalOptions="Center" />
+            </Grid>
+        </Border>
+
+        <VerticalStackLayout x:Name="CategoryStack"
+                             Grid.Row="3"
+                             Margin="14,30,14,0"
+                             Spacing="10">
+            <Border x:Name="SunOptionBorder"
+                    BackgroundColor="White"
+                    Stroke="#5B64FF"
+                    StrokeThickness="2"
+                    StrokeShape="RoundRectangle 18"
+                    Padding="12">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnSunCategoryTapped" />
+                </Border.GestureRecognizers>
+                <Grid ColumnDefinitions="Auto,*,Auto"
+                      ColumnSpacing="10">
+                    <Border x:Name="SunIconBorder"
+                            WidthRequest="52"
+                            HeightRequest="52"
+                            BackgroundColor="#F4F6FB"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 14"
+                            Padding="6"
+                            VerticalOptions="Center">
+                        <Image Source="glasses_sun.svg"
+                               Aspect="AspectFit" />
+                    </Border>
+
+                    <Label x:Name="SunLabel"
+                           Grid.Column="1"
+                           Text="Солнцезащитные"
+                           TextColor="#11172B"
+                           FontSize="15"
+                           LineBreakMode="WordWrap"
+                           MaxLines="2"
+                           VerticalTextAlignment="Center"
+                           VerticalOptions="Center" />
+
+                    <Grid x:Name="SunRadioGrid"
+                          Grid.Column="2"
+                          WidthRequest="24"
+                          HeightRequest="24"
+                          VerticalOptions="Center"
+                          HorizontalOptions="End">
+                        <Border x:Name="SunRadio"
+                                BackgroundColor="White"
+                                Stroke="#5B64FF"
+                                StrokeThickness="2"
+                                StrokeShape="RoundRectangle 999" />
+                        <Border x:Name="SunRadioDot"
+                                WidthRequest="10"
+                                HeightRequest="10"
+                                BackgroundColor="#5B64FF"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 999"
+                                HorizontalOptions="Center"
+                                VerticalOptions="Center" />
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <Border x:Name="OpticalOptionBorder"
+                    BackgroundColor="White"
+                    Stroke="#E1E6F2"
+                    StrokeThickness="2"
+                    StrokeShape="RoundRectangle 18"
+                    Padding="12">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnOpticalCategoryTapped" />
+                </Border.GestureRecognizers>
+                <Grid ColumnDefinitions="Auto,*,Auto"
+                      ColumnSpacing="10">
+                    <Border x:Name="OpticalIconBorder"
+                            WidthRequest="52"
+                            HeightRequest="52"
+                            BackgroundColor="#F4F6FB"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 14"
+                            Padding="6"
+                            VerticalOptions="Center">
+                        <Image Source="glasses_optical.svg"
+                               Aspect="AspectFit" />
+                    </Border>
+
+                    <Label x:Name="OpticalLabel"
+                           Grid.Column="1"
+                           Text="Для зрения"
+                           TextColor="#11172B"
+                           FontSize="15"
+                           LineBreakMode="WordWrap"
+                           MaxLines="2"
+                           VerticalTextAlignment="Center"
+                           VerticalOptions="Center" />
+
+                    <Grid x:Name="OpticalRadioGrid"
+                          Grid.Column="2"
+                          WidthRequest="24"
+                          HeightRequest="24"
+                          VerticalOptions="Center"
+                          HorizontalOptions="End">
+                        <Border x:Name="OpticalRadio"
+                                BackgroundColor="White"
+                                Stroke="#C9D0E2"
+                                StrokeThickness="2"
+                                StrokeShape="RoundRectangle 999" />
+                        <Border x:Name="OpticalRadioDot"
+                                WidthRequest="10"
+                                HeightRequest="10"
+                                BackgroundColor="#5B64FF"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 999"
+                                IsVisible="False"
+                                HorizontalOptions="Center"
+                                VerticalOptions="Center" />
+                    </Grid>
+                </Grid>
+            </Border>
+        </VerticalStackLayout>
+
+        <Grid x:Name="ActionGrid"
+              Grid.Row="4"
+              Margin="14,0,14,16">
+            <Button x:Name="AnalyzeButton"
+                    Text="Начать подбор"
+                    Clicked="OnAnalyzeClicked"
+                    BackgroundColor="#5B64FF"
+                    TextColor="White"
+                    CornerRadius="18"
+                    HeightRequest="54"
+                    FontSize="20"
+                    FontAttributes="Bold" />
+
+            <ActivityIndicator x:Name="BusyIndicator"
+                               IsVisible="False"
+                               IsRunning="False"
+                               Color="White"
+                               WidthRequest="30"
+                               HeightRequest="30"
+                               HorizontalOptions="Center"
+                               VerticalOptions="Center" />
+        </Grid>
+    </Grid>
+</ContentPage>

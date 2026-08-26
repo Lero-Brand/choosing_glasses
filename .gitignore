@@ -1,0 +1,9 @@
+.vs/
+**/bin/
+**/obj/
+*.user
+*.apk
+
+# Local credentials; never commit this file.
+choosing_glasses/AppSecrets.cs
+

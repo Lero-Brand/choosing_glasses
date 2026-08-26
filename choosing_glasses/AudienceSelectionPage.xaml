@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="choosing_glasses.AudienceSelectionPage"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="#E6E9F0">
+
+    <Grid RowDefinitions="Auto,*,Auto"
+          RowSpacing="20"
+          Padding="14,16,14,16">
+        <Grid ColumnDefinitions="52,*"
+              VerticalOptions="Center">
+            <ImageButton Source="back_arrow.svg"
+                         Clicked="OnBackClicked"
+                         WidthRequest="52"
+                         HeightRequest="52"
+                         Padding="10"
+                         BackgroundColor="White"
+                         CornerRadius="16"
+                         HorizontalOptions="Start"
+                         VerticalOptions="Center" />
+
+            <Label Grid.Column="1"
+                   Text="Кому подобрать"
+                   TextColor="#11172B"
+                   FontSize="22"
+                   FontAttributes="Bold"
+                   VerticalTextAlignment="Center"
+                   HorizontalTextAlignment="Center"
+                   Margin="-52,0,0,0" />
+        </Grid>
+
+        <VerticalStackLayout Grid.Row="1"
+                             VerticalOptions="Center"
+                             Spacing="12">
+            <Border x:Name="WomenOptionBorder"
+                    BackgroundColor="White"
+                    Stroke="#5B64FF"
+                    StrokeThickness="2"
+                    StrokeShape="RoundRectangle 18"
+                    Padding="14">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnWomenTapped" />
+                </Border.GestureRecognizers>
+                <Grid ColumnDefinitions="*,Auto"
+                      ColumnSpacing="10">
+                    <Label Text="Женские"
+                           TextColor="#11172B"
+                           FontSize="18"
+                           VerticalTextAlignment="Center" />
+
+                    <Grid Grid.Column="1"
+                          WidthRequest="24"
+                          HeightRequest="24"
+                          VerticalOptions="Center">
+                        <Border x:Name="WomenRadio"
+                                BackgroundColor="White"
+                                Stroke="#5B64FF"
+                                StrokeThickness="2"
+                                StrokeShape="RoundRectangle 999" />
+                        <Border x:Name="WomenRadioDot"
+                                WidthRequest="10"
+                                HeightRequest="10"
+                                BackgroundColor="#5B64FF"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 999"
+                                HorizontalOptions="Center"
+                                VerticalOptions="Center" />
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <Border x:Name="MenOptionBorder"
+                    BackgroundColor="White"
+                    Stroke="#E1E6F2"
+                    StrokeThickness="2"
+                    StrokeShape="RoundRectangle 18"
+                    Padding="14">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnMenTapped" />
+                </Border.GestureRecognizers>
+                <Grid ColumnDefinitions="*,Auto"
+                      ColumnSpacing="10">
+                    <Label Text="Мужские"
+                           TextColor="#11172B"
+                           FontSize="18"
+                           VerticalTextAlignment="Center" />
+
+                    <Grid Grid.Column="1"
+                          WidthRequest="24"
+                          HeightRequest="24"
+                          VerticalOptions="Center">
+                        <Border x:Name="MenRadio"
+                                BackgroundColor="White"
+                                Stroke="#C9D0E2"
+                                StrokeThickness="2"
+                                StrokeShape="RoundRectangle 999" />
+                        <Border x:Name="MenRadioDot"
+                                WidthRequest="10"
+                                HeightRequest="10"
+                                BackgroundColor="#5B64FF"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 999"
+                                IsVisible="False"
+                                HorizontalOptions="Center"
+                                VerticalOptions="Center" />
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <Border x:Name="UnisexOptionBorder"
+                    IsVisible="False"
+                    BackgroundColor="White"
+                    Stroke="#E1E6F2"
+                    StrokeThickness="2"
+                    StrokeShape="RoundRectangle 18"
+                    Padding="14">
+                <Border.GestureRecognizers>
+                </Border.GestureRecognizers>
+                <Grid ColumnDefinitions="*,Auto"
+                      ColumnSpacing="10">
+                    <Label Text="Унисекс"
+                           TextColor="#11172B"
+                           FontSize="18"
+                           VerticalTextAlignment="Center" />
+
+                    <Grid Grid.Column="1"
+                          WidthRequest="24"
+                          HeightRequest="24"
+                          VerticalOptions="Center">
+                        <Border x:Name="UnisexRadio"
+                                BackgroundColor="White"
+                                Stroke="#C9D0E2"
+                                StrokeThickness="2"
+                                StrokeShape="RoundRectangle 999" />
+                        <Border x:Name="UnisexRadioDot"
+                                WidthRequest="10"
+                                HeightRequest="10"
+                                BackgroundColor="#5B64FF"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 999"
+                                IsVisible="False"
+                                HorizontalOptions="Center"
+                                VerticalOptions="Center" />
+                    </Grid>
+                </Grid>
+            </Border>
+        </VerticalStackLayout>
+
+        <Button Grid.Row="2"
+                x:Name="ContinueButton"
+                Text="Продолжить"
+                Clicked="OnContinueClicked"
+                BackgroundColor="#5B64FF"
+                TextColor="White"
+                CornerRadius="18"
+                HeightRequest="54"
+                FontSize="20"
+                FontAttributes="Bold" />
+    </Grid>
+</ContentPage>
