@@ -38,7 +38,11 @@ public partial class LoadingPage : ContentPage
 
             await MainThread.InvokeOnMainThreadAsync(async () =>
             {
-                await Navigation.PushAsync(new ResultsPage(session, imageSource));
+                var presentationStopwatch = System.Diagnostics.Stopwatch.StartNew();
+                var resultsPage = new ResultsPage(session, imageSource);
+                await Navigation.PushAsync(resultsPage);
+                presentationStopwatch.Stop();
+                resultsPage.SetPresentationDuration(presentationStopwatch.Elapsed);
                 Navigation.RemovePage(this);
             });
         }

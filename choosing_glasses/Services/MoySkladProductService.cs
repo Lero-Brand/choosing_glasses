@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 
 namespace choosing_glasses;
 
@@ -43,7 +44,7 @@ public sealed class MoySkladProductService
         AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
     });
 
-    public async Task<IReadOnlyList<MoySkladProduct>> GetFrameProductsAsync(
+    public async Task<MoySkladProductLoadResult> GetFrameProductsAsync(
         GlassesCategory category,
         IReadOnlyList<string> preferredShapes,
         AudiencePreference audience,
@@ -53,7 +54,7 @@ public sealed class MoySkladProductService
         if (ProductCache.TryGetValue(cacheKey, out var cachedProducts)
             && cachedProducts.ExpiresAt > DateTimeOffset.UtcNow)
         {
-            return cachedProducts.Products;
+            return new MoySkladProductLoadResult(cachedProducts.Products, TimeSpan.Zero, TimeSpan.Zero, true);
         }
 
         var accessToken = Environment.GetEnvironmentVariable("MOYSKLAD_TOKEN");
@@ -67,9 +68,9 @@ public sealed class MoySkladProductService
 
         if (!string.IsNullOrWhiteSpace(accessToken))
         {
-            var products = await LoadFilteredFrameProductsByTokenAsync(accessToken, category, preferredShapes, audience, cancellationToken);
-            ProductCache[cacheKey] = new CachedProducts(products, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
-            return products;
+            var result = await LoadFilteredFrameProductsByTokenAsync(accessToken, category, preferredShapes, audience, cancellationToken);
+            ProductCache[cacheKey] = new CachedProducts(result.Products, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
+            return result;
         }
 
         if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
@@ -78,9 +79,9 @@ public sealed class MoySkladProductService
             password = AppSecrets.MoySkladPassword;
         }
 
-        var loadedProducts = await LoadFilteredFrameProductsAsync(login, password, category, preferredShapes, audience, cancellationToken);
-        ProductCache[cacheKey] = new CachedProducts(loadedProducts, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
-        return loadedProducts;
+        var loadedResult = await LoadFilteredFrameProductsAsync(login, password, category, preferredShapes, audience, cancellationToken);
+        ProductCache[cacheKey] = new CachedProducts(loadedResult.Products, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
+        return loadedResult;
     }
 
     private static string BuildProductCacheKey(
@@ -184,7 +185,7 @@ public sealed class MoySkladProductService
             .ToArray();
     }
 
-    private async Task<IReadOnlyList<MoySkladProduct>> LoadFilteredFrameProductsAsync(
+    private async Task<MoySkladProductLoadResult> LoadFilteredFrameProductsAsync(
         string login,
         string password,
         GlassesCategory category,
@@ -193,7 +194,10 @@ public sealed class MoySkladProductService
         CancellationToken cancellationToken)
     {
         var authHeader = CreateBasicAuthHeader(login, password);
+        var stopwatch = Stopwatch.StartNew();
         var (lensTypeMap, frameShapeMap, audienceMap) = await LoadFilterDictionariesAsync(authHeader, cancellationToken);
+        var dictionariesDuration = stopwatch.Elapsed;
+        stopwatch.Restart();
         var requestUris = BuildFilteredRequestUris(category, preferredShapes, audience, lensTypeMap, frameShapeMap, audienceMap);
         var products = await LoadProductsByRequestUrisAsync(requestUris, authHeader, cancellationToken);
 
@@ -203,7 +207,7 @@ public sealed class MoySkladProductService
             products = await LoadProductsByRequestUrisAsync(requestUris, authHeader, cancellationToken);
         }
 
-        return products;
+        return new MoySkladProductLoadResult(products, dictionariesDuration, stopwatch.Elapsed, false);
     }
 
     private async Task<IReadOnlyList<MoySkladProduct>> LoadFrameProductsByTokenAsync(
@@ -237,7 +241,7 @@ public sealed class MoySkladProductService
             .ToArray();
     }
 
-    private async Task<IReadOnlyList<MoySkladProduct>> LoadFilteredFrameProductsByTokenAsync(
+    private async Task<MoySkladProductLoadResult> LoadFilteredFrameProductsByTokenAsync(
         string accessToken,
         GlassesCategory category,
         IReadOnlyList<string> preferredShapes,
@@ -245,7 +249,10 @@ public sealed class MoySkladProductService
         CancellationToken cancellationToken)
     {
         var authHeader = new AuthenticationHeaderValue("Bearer", accessToken);
+        var stopwatch = Stopwatch.StartNew();
         var (lensTypeMap, frameShapeMap, audienceMap) = await LoadFilterDictionariesAsync(authHeader, cancellationToken);
+        var dictionariesDuration = stopwatch.Elapsed;
+        stopwatch.Restart();
         var requestUris = BuildFilteredRequestUris(category, preferredShapes, audience, lensTypeMap, frameShapeMap, audienceMap);
         var products = await LoadProductsByRequestUrisAsync(requestUris, authHeader, cancellationToken);
 
@@ -255,7 +262,7 @@ public sealed class MoySkladProductService
             products = await LoadProductsByRequestUrisAsync(requestUris, authHeader, cancellationToken);
         }
 
-        return products;
+        return new MoySkladProductLoadResult(products, dictionariesDuration, stopwatch.Elapsed, false);
     }
 
     private async Task<(Dictionary<string, string> LensTypes, Dictionary<string, string> FrameShapes, Dictionary<string, string> Audiences)>
@@ -705,4 +712,10 @@ public sealed record MoySkladProduct(
     string? ImageUrl,
     decimal? SalePrice,
     decimal Stock);
+
+public sealed record MoySkladProductLoadResult(
+    IReadOnlyList<MoySkladProduct> Products,
+    TimeSpan DictionariesDuration,
+    TimeSpan ProductsDuration,
+    bool CacheHit);
 
