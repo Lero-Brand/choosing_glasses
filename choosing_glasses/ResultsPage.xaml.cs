@@ -5,22 +5,25 @@ namespace choosing_glasses;
 public partial class ResultsPage : ContentPage
 {
     private static readonly TimeSpan AutoReturnDelay = TimeSpan.FromMinutes(5);
-    private readonly RecommendationSessionResult _session;
+    private readonly List<View> _cards = new();
     private CancellationTokenSource? _autoReturnCts;
 
-    public ResultsPage(RecommendationSessionResult session, ImageSource previewImage)
+    public ResultsPage(RecommendationSessionResult session)
     {
         InitializeComponent();
-        _session = session;
-        PreviewImage.Source = previewImage;
-
-        AnalysisFaceShapeLabel.Text = $"Форма лица: {session.Analysis.FaceShapeText}";
-        AnalysisEyeSetLabel.Text = $"Посадка глаз: {session.Analysis.EyeSetText}";
-        AnalysisShapesLabel.Text = $"Подходящие формы: {string.Join(", ", session.Analysis.RecommendedShapes.Select(GlassesRecommendationService.ShapeLabel))}";
-
-        foreach (var item in session.Recommendations)
+        foreach (var item in session.Recommendations.Where(item => !string.IsNullOrWhiteSpace(item.ImageUrl)))
         {
-            ResultsStack.Children.Add(CreateRecommendationCard(item));
+            _cards.Add(CreateRecommendationCard(item));
+        }
+
+        if (_cards.Count == 0)
+        {
+            ResultsGrid.Add(new Label
+            {
+                Text = "Подходящих очков с фото в наличии не найдено.",
+                TextColor = Color.FromArgb("#11172B"),
+                FontSize = 18
+            });
         }
     }
 
@@ -63,19 +66,25 @@ public partial class ResultsPage : ContentPage
         await Navigation.PopAsync();
     }
 
-    private void OnInfoClicked(object? sender, EventArgs e)
+    private void OnResultsSizeChanged(object? sender, EventArgs e)
     {
-        AnalysisOverlay.IsVisible = true;
-    }
+        if (_cards.Count == 0 || ResultsScroll.Width <= 0 || ResultsScroll.Height <= 0)
+            return;
 
-    private void OnAnalysisCloseClicked(object? sender, EventArgs e)
-    {
-        AnalysisOverlay.IsVisible = false;
-    }
+        var columns = ResultsScroll.Width >= 600 ? 2 : 1;
+        var cardHeight = columns == 2
+            ? Math.Max(112, (ResultsScroll.Height - 3 * ResultsGrid.RowSpacing) / 4)
+            : 120;
 
-    private void OnAnalysisBackdropTapped(object? sender, TappedEventArgs e)
-    {
-        AnalysisOverlay.IsVisible = false;
+        ResultsGrid.Children.Clear();
+        ResultsGrid.ColumnDefinitions.Clear();
+        ResultsGrid.RowDefinitions.Clear();
+        for (var column = 0; column < columns; column++)
+            ResultsGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        for (var row = 0; row < (int)Math.Ceiling(_cards.Count / (double)columns); row++)
+            ResultsGrid.RowDefinitions.Add(new RowDefinition(new GridLength(cardHeight)));
+        for (var index = 0; index < _cards.Count; index++)
+            ResultsGrid.Add(_cards[index], index % columns, index / columns);
     }
 
     private static View CreateRecommendationCard(FrameRecommendation item)
@@ -84,10 +93,11 @@ public partial class ResultsPage : ContentPage
         {
             ColumnDefinitions =
             {
-                new ColumnDefinition(new GridLength(110)),
+                new ColumnDefinition(new GridLength(88)),
                 new ColumnDefinition(GridLength.Star)
             },
-            ColumnSpacing = 12,
+            ColumnSpacing = 8,
+            VerticalOptions = LayoutOptions.Center,
             RowDefinitions =
             {
                 new RowDefinition(GridLength.Auto),
@@ -104,22 +114,25 @@ public partial class ResultsPage : ContentPage
         {
             Text = item.Name,
             TextColor = Color.FromArgb("#11172B"),
-            FontSize = 16,
+            FontSize = 14,
             FontAttributes = FontAttributes.Bold,
-            LineBreakMode = LineBreakMode.WordWrap
+            LineBreakMode = LineBreakMode.TailTruncation,
+            MaxLines = 2
         };
 
         var metaLabel = new Label
         {
-            Margin = new Thickness(0, 6, 0, 0),
+            Margin = new Thickness(0, 3, 0, 0),
             Text = $"{item.ShapeText} · {item.Material} · {item.Color}",
             TextColor = Color.FromArgb("#6F7688"),
-            FontSize = 12
+            FontSize = 11,
+            MaxLines = 2,
+            LineBreakMode = LineBreakMode.TailTruncation
         };
 
         var priceLabel = new Label
         {
-            Margin = new Thickness(0, 10, 0, 0),
+            Margin = new Thickness(0, 4, 0, 0),
             Text = item.PriceText,
             TextColor = Color.FromArgb("#11172B"),
             FontAttributes = FontAttributes.Bold,
@@ -136,43 +149,23 @@ public partial class ResultsPage : ContentPage
             Stroke = Color.FromArgb(item.IsBest ? "#5B64FF" : "#E1E6F2"),
             StrokeThickness = item.IsBest ? 2 : 1,
             StrokeShape = new RoundRectangle { CornerRadius = 20 },
-            Padding = 14,
+            Padding = 10,
             Content = cardGrid
         };
     }
 
     private static View CreateProductImage(FrameRecommendation item)
     {
-        if (!string.IsNullOrWhiteSpace(item.ImageUrl))
-        {
-            return new Border
-            {
-                StrokeThickness = 0,
-                StrokeShape = new RoundRectangle { CornerRadius = 16 },
-                HeightRequest = 110,
-                WidthRequest = 110,
-                Content = new Image
-                {
-                    Aspect = Aspect.AspectFill,
-                    Source = ImageSource.FromUri(new Uri(item.ImageUrl))
-                }
-            };
-        }
-
         return new Border
         {
-            BackgroundColor = Color.FromArgb("#F4F6FB"),
             StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 16 },
-            HeightRequest = 110,
-            WidthRequest = 110,
-            Content = new Label
+            StrokeShape = new RoundRectangle { CornerRadius = 12 },
+            HeightRequest = 88,
+            WidthRequest = 88,
+            Content = new Image
             {
-                Text = "Очки",
-                HorizontalTextAlignment = TextAlignment.Center,
-                VerticalTextAlignment = TextAlignment.Center,
-                TextColor = Color.FromArgb("#6F7688"),
-                FontAttributes = FontAttributes.Bold
+                Aspect = Aspect.AspectFit,
+                Source = ImageSource.FromUri(new Uri(item.ImageUrl!))
             }
         };
     }

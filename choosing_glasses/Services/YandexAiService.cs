@@ -137,6 +137,7 @@ public class YandexAiService : IYandexAiService
             shape = item.ShapeText,
             material = item.Material,
             color = item.Color,
+            size = item.Size,
             score = item.Score
         });
 
@@ -157,7 +158,9 @@ public class YandexAiService : IYandexAiService
             $"Items:\n{itemsJson}\n" +
             "Return schema:\n" +
             "{\"items\":[{\"sku\":\"string\",\"score\":0,\"reason\":\"short russian text\"}]}\n" +
-            "Rank by suitability for face shape, eye set, width and selected category.";
+            "The items are the five strongest locally scored candidates for each recommended frame shape. " +
+            "Compare candidates within every shape, preserve shape diversity, and evaluate their shape, color, material and raw catalog size. " +
+            "All candidates are already in stock. Do not add or subtract points based on stock quantity.";
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://ai.api.cloud.yandex.net/v1/chat/completions");
         request.Headers.Authorization = new AuthenticationHeaderValue("Api-Key", _apiKey);

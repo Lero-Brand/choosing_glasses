@@ -34,11 +34,11 @@ public partial class LoadingPage : ContentPage
         try
         {
             var session = await _recommendationService.AnalyzeAsync(_photoBytes, _category, _audience);
-            var imageSource = ImageSource.FromStream(() => new MemoryStream(_photoBytes));
 
             await MainThread.InvokeOnMainThreadAsync(async () =>
             {
-                await Navigation.PushAsync(new ResultsPage(session, imageSource));
+                var resultsPage = new ResultsPage(session);
+                await Navigation.PushAsync(resultsPage);
                 Navigation.RemovePage(this);
             });
         }

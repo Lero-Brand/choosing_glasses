@@ -10,6 +10,7 @@ namespace choosing_glasses;
 
 public sealed class GlassesRecommendationService
 {
+    private const int RecommendationLimit = 8;
     private static readonly HashSet<string> AllowedFrameShapes = new(StringComparer.OrdinalIgnoreCase)
     {
         "Clubmaster",
@@ -267,13 +268,16 @@ public sealed class GlassesRecommendationService
     {
         using var image = CreateAnalysisBitmap(photoBytes);
         var metrics = ExtractFaceMetrics(image);
+
         var analysis = await AnalyzeFaceAsync(photoBytes, metrics, cancellationToken);
-        var stockItems = await _moySkladProductService.GetFrameProductsAsync(
+
+        var products = await _moySkladProductService.GetFrameProductsAsync(
             category,
-            ExpandPreferredShapes(analysis),
+            analysis.RecommendedShapes,
             audience,
             cancellationToken);
-        var items = await RankCatalogAsync(photoBytes, stockItems, category, analysis, audience, cancellationToken);
+
+        var items = await RankCatalogAsync(photoBytes, products, category, analysis, audience, cancellationToken);
 
         return new RecommendationSessionResult(
             analysis,
@@ -300,25 +304,6 @@ public sealed class GlassesRecommendationService
         {
             return BuildFaceAnalysis(localMetrics);
         }
-    }
-
-    private static IReadOnlyList<string> ExpandPreferredShapes(FaceAnalysisResult analysis)
-    {
-        var shapes = analysis.RecommendedShapes.ToList();
-
-        switch (analysis.EyeSet)
-        {
-            case EyeSet.Narrow:
-                shapes.AddRange(["cat-eye", "aviator", "rectangle"]);
-                break;
-            case EyeSet.Wide:
-                shapes.AddRange(["oval", "round", "browline"]);
-                break;
-        }
-
-        return shapes
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
     }
 
     private static SKBitmap CreateAnalysisBitmap(byte[] photoBytes)
@@ -565,10 +550,11 @@ public sealed class GlassesRecommendationService
     {
         var rankedProducts = products
             .Where(product => MatchesCategory(product, category, audience))
+            .Where(product => product.Stock > 0)
+            .Where(product => !string.IsNullOrWhiteSpace(product.ImageUrl))
             .Select(product =>
             {
                 var normalizedShape = NormalizeShape(product.FrameShape, product.Name, product.PathName);
-                var normalizedWidth = NormalizeWidth(product.Size, product.Name, product.PathName);
                 var stock = Convert.ToInt32(Math.Round(product.Stock, MidpointRounding.AwayFromZero));
                 var score = 42;
                 var reasons = new List<string>();
@@ -580,52 +566,6 @@ public sealed class GlassesRecommendationService
                     reasons.Add($"Форма {ShapeLabel(normalizedShape).ToLowerInvariant()} подходит к лицу");
                 }
 
-                if (!string.IsNullOrWhiteSpace(normalizedShape)
-                    && analysis.AvoidShapes.Contains(normalizedShape, StringComparer.OrdinalIgnoreCase))
-                {
-                    score -= 16;
-                    reasons.Add($"Форма {ShapeLabel(normalizedShape).ToLowerInvariant()} спорная для этой геометрии");
-                }
-
-                if (normalizedWidth is not null)
-                {
-                    if (normalizedWidth == analysis.Width)
-                    {
-                        score += 16;
-                        reasons.Add("Посадка совпадает по ширине");
-                    }
-                    else if (normalizedWidth == FrameWidth.Medium || analysis.Width == FrameWidth.Medium)
-                    {
-                        score += 8;
-                        reasons.Add("Посадка близка к оптимальной");
-                    }
-                    else
-                    {
-                        score -= 8;
-                        reasons.Add("Ширину лучше примерить");
-                    }
-                }
-
-                if (stock > 0)
-                {
-                    score += stock >= 4 ? 10 : 5;
-                    reasons.Add(stock >= 4 ? "Модель уверенно в наличии" : "Модель есть в наличии");
-                }
-                else
-                {
-                    reasons.Add("Остаток не передан складом");
-                }
-
-                if (category == GlassesCategory.Sun && normalizedShape is "aviator" or "cat-eye")
-                {
-                    score += 4;
-                }
-
-                if (category == GlassesCategory.Optical && normalizedShape is "rectangle" or "browline" or "rimless")
-                {
-                    score += 4;
-                }
-
                 return new FrameRecommendation(
                     product.Article ?? product.Code ?? product.Id,
                     BuildDisplayName(product),
@@ -633,6 +573,7 @@ public sealed class GlassesRecommendationService
                     !string.IsNullOrWhiteSpace(normalizedShape) ? ShapeLabel(normalizedShape) : (product.FrameShape ?? "Оправа"),
                     product.Color ?? "не указан",
                     product.Material ?? "не указан",
+                    product.Size ?? "не указан",
                     product.ImageUrl,
                     product.SalePrice is decimal price ? FormatPrice(price) : "Цена по запросу",
                     StockLabel(stock),
@@ -643,20 +584,18 @@ public sealed class GlassesRecommendationService
             .ThenBy(item => item.Name)
             .ToArray();
 
-        var targetColor = rankedProducts
-            .Where(item => HasActualColor(item.Color))
-            .GroupBy(item => NormalizeColor(item.Color), StringComparer.OrdinalIgnoreCase)
-            .OrderByDescending(group => group.Count())
-            .ThenBy(group => group.Key)
-            .Select(group => group.Key)
-            .FirstOrDefault();
-
-        return rankedProducts
-            .Where(item => targetColor is null || string.Equals(NormalizeColor(item.Color), targetColor, StringComparison.OrdinalIgnoreCase))
+        var uniqueModels = rankedProducts
             .GroupBy(GetModelKey, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
-            .Take(5)
-            .Select((item, index) => item with { IsBest = index == 0 })
+            .ToArray();
+
+        return uniqueModels
+            .GroupBy(
+                item => string.IsNullOrWhiteSpace(item.ShapeKey) ? item.ShapeText : item.ShapeKey,
+                StringComparer.OrdinalIgnoreCase)
+            .SelectMany(group => group.Take(5))
+            .OrderByDescending(item => item.Score)
+            .ThenBy(item => item.Name)
             .ToArray();
     }
 
@@ -668,21 +607,26 @@ public sealed class GlassesRecommendationService
         AudiencePreference audience,
         CancellationToken cancellationToken)
     {
-        var ranked = RankCatalog(products, category, analysis, audience).ToArray();
-        if (ranked.Length == 0 || !_yandexAiService.IsConfigured || !IsAiRerankingEnabled)
+        var candidates = RankCatalog(products, category, analysis, audience).ToArray();
+        if (candidates.Length == 0)
         {
-            return ranked;
+            return candidates;
+        }
+
+        if (!_yandexAiService.IsConfigured)
+        {
+            return FinalizeRecommendations(candidates);
         }
 
         try
         {
-            var aiItems = await _yandexAiService.RerankFramesAsync(analysis, category, ranked, cancellationToken);
+            var aiItems = await _yandexAiService.RerankFramesAsync(analysis, category, candidates, cancellationToken);
             var aiMap = aiItems
                 .Where(item => !string.IsNullOrWhiteSpace(item.Sku))
                 .GroupBy(item => item.Sku!, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
 
-            return ranked
+            var aiRanked = candidates
                 .Select(item =>
                 {
                     if (!aiMap.TryGetValue(item.Sku, out var aiItem))
@@ -696,23 +640,51 @@ public sealed class GlassesRecommendationService
                 })
                 .OrderByDescending(item => item.Score)
                 .ThenBy(item => item.Name)
-                .GroupBy(GetModelKey, StringComparer.OrdinalIgnoreCase)
-                .Select(group => group.First())
-                .Take(5)
-                .Select((item, index) => item with { IsBest = index == 0 })
                 .ToArray();
+
+            return FinalizeRecommendations(aiRanked);
         }
         catch
         {
-            return ranked;
+            return FinalizeRecommendations(candidates);
         }
     }
 
-    private static bool IsAiRerankingEnabled =>
-        string.Equals(
-            Environment.GetEnvironmentVariable("ENABLE_AI_RERANKING"),
-            "true",
-            StringComparison.OrdinalIgnoreCase);
+    private static IReadOnlyList<FrameRecommendation> FinalizeRecommendations(
+        IReadOnlyList<FrameRecommendation> rankedCandidates)
+    {
+        var uniqueModels = rankedCandidates
+            .OrderByDescending(item => item.Score)
+            .ThenBy(item => item.Name)
+            .GroupBy(GetModelKey, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToArray();
+
+        var selected = uniqueModels
+            .GroupBy(
+                item => string.IsNullOrWhiteSpace(item.ShapeKey) ? item.ShapeText : item.ShapeKey,
+                StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .OrderByDescending(item => item.Score)
+            .ThenBy(item => item.Name)
+            .Take(RecommendationLimit)
+            .ToList();
+
+        if (selected.Count < RecommendationLimit)
+        {
+            var selectedModels = selected
+                .Select(GetModelKey)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            selected.AddRange(uniqueModels
+                .Where(item => !selectedModels.Contains(GetModelKey(item)))
+                .Take(RecommendationLimit - selected.Count));
+        }
+
+        return selected
+            .Select((item, index) => item with { IsBest = index == 0 })
+            .ToArray();
+    }
 
     private static bool MatchesCategory(MoySkladProduct product, GlassesCategory category, AudiencePreference audience)
     {
@@ -906,45 +878,6 @@ public sealed class GlassesRecommendationService
             .ToArray();
 
         return normalized.Length == 0 ? fallback : normalized;
-    }
-
-    private static FrameWidth? NormalizeWidth(params string?[] values)
-    {
-        var haystack = string.Join(" ", values.Where(value => !string.IsNullOrWhiteSpace(value))).ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(haystack))
-        {
-            return null;
-        }
-
-        if (haystack.Contains("узк")) return FrameWidth.Narrow;
-        if (haystack.Contains("шир")) return FrameWidth.Wide;
-
-        var numbers = haystack
-            .Replace("×", " ")
-            .Replace("х", " ")
-            .Split([' ', '/', '-', ';', ',', 'x'], StringSplitOptions.RemoveEmptyEntries)
-            .Select(token => int.TryParse(token, out var number) ? number : (int?)null)
-            .Where(number => number.HasValue)
-            .Select(number => number!.Value)
-            .ToArray();
-
-        if (numbers.Length == 0)
-        {
-            return null;
-        }
-
-        var max = numbers.Max();
-        if (max >= 140)
-        {
-            return FrameWidth.Wide;
-        }
-
-        if (max <= 132)
-        {
-            return FrameWidth.Narrow;
-        }
-
-        return FrameWidth.Medium;
     }
 
     private static bool IsSkinLike(SKColor pixel)
@@ -1144,6 +1077,7 @@ public sealed record FrameRecommendation(
     string ShapeText,
     string Color,
     string Material,
+    string Size,
     string? ImageUrl,
     string PriceText,
     string StockText,

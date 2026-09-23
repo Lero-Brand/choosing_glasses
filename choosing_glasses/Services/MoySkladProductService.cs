@@ -10,8 +10,10 @@ public sealed class MoySkladProductService
 {
     private static readonly TimeSpan ProductCacheLifetime = TimeSpan.FromMinutes(10);
     private static readonly ConcurrentDictionary<string, CachedProducts> ProductCache = new();
-    private const int ProductsPageLimit = 100;
+    private const int ProductsPerShapeLimit = 15;
+    private const int MaxParallelProductRequests = 4;
     private const string ProductsEndpoint = "https://api.moysklad.ru/api/remap/1.2/entity/product";
+    private const string AssortmentEndpoint = "https://api.moysklad.ru/api/remap/1.2/entity/assortment";
     private const string LensTypeAttributeFilter = "https://api.moysklad.ru/api/remap/1.2/entity/product/metadata/attributes/6cb34466-3a41-11ed-0a80-0d1d0003f59f";
     private const string FrameShapeAttributeFilter = "https://api.moysklad.ru/api/remap/1.2/entity/product/metadata/attributes/70ef5218-838e-11ed-0a80-0140003a6894";
     private const string AudienceAttributeFilter = "https://api.moysklad.ru/api/remap/1.2/entity/product/metadata/attributes/e109d106-1332-11ed-0a80-00a300263a3a";
@@ -67,9 +69,9 @@ public sealed class MoySkladProductService
 
         if (!string.IsNullOrWhiteSpace(accessToken))
         {
-            var products = await LoadFilteredFrameProductsByTokenAsync(accessToken, category, preferredShapes, audience, cancellationToken);
-            ProductCache[cacheKey] = new CachedProducts(products, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
-            return products;
+            var result = await LoadFilteredFrameProductsByTokenAsync(accessToken, category, preferredShapes, audience, cancellationToken);
+            ProductCache[cacheKey] = new CachedProducts(result, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
+            return result;
         }
 
         if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
@@ -78,9 +80,9 @@ public sealed class MoySkladProductService
             password = AppSecrets.MoySkladPassword;
         }
 
-        var loadedProducts = await LoadFilteredFrameProductsAsync(login, password, category, preferredShapes, audience, cancellationToken);
-        ProductCache[cacheKey] = new CachedProducts(loadedProducts, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
-        return loadedProducts;
+        var loadedResult = await LoadFilteredFrameProductsAsync(login, password, category, preferredShapes, audience, cancellationToken);
+        ProductCache[cacheKey] = new CachedProducts(loadedResult, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
+        return loadedResult;
     }
 
     private static string BuildProductCacheKey(
@@ -276,14 +278,13 @@ public sealed class MoySkladProductService
         AuthenticationHeaderValue authHeader,
         CancellationToken cancellationToken)
     {
-        var products = new List<MoySkladProduct>();
-
-        foreach (var requestUri in requestUris)
+        using var semaphore = new SemaphoreSlim(MaxParallelProductRequests);
+        var requestTasks = requestUris.Select(async requestUri =>
         {
-            var offset = 0;
-            while (true)
+            await semaphore.WaitAsync(cancellationToken);
+            try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, AddOffset(requestUri, offset));
+                using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
                 request.Headers.Authorization = authHeader;
                 request.Headers.TryAddWithoutValidation("Accept", "application/json;charset=utf-8");
                 request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
@@ -296,35 +297,21 @@ public sealed class MoySkladProductService
                         $"MoySklad {(int)response.StatusCode} {response.ReasonPhrase}: {responseText}");
                 }
 
-                var page = ParseProductPage(responseText);
-                products.AddRange(page.Products);
-                if (page.RowCount < ProductsPageLimit
-                    || page.RowCount == 0
-                    || (page.TotalSize is not null && offset + page.RowCount >= page.TotalSize))
-                {
-                    break;
-                }
-
-                offset += page.RowCount;
+                return ParseProducts(responseText);
             }
-        }
+            finally
+            {
+                semaphore.Release();
+            }
+        }).ToArray();
 
-        return products
+        var productPages = await Task.WhenAll(requestTasks);
+
+        return productPages
+            .SelectMany(products => products)
             .GroupBy(product => product.Id)
             .Select(group => group.First())
             .ToList();
-    }
-
-    private static string AddOffset(string requestUri, int offset)
-    {
-        if (offset == 0)
-        {
-            return requestUri;
-        }
-
-        var uriBuilder = new UriBuilder(requestUri);
-        uriBuilder.Query = $"{uriBuilder.Query.TrimStart('?')}&offset={offset}";
-        return uriBuilder.Uri.AbsoluteUri;
     }
 
     private async Task<Dictionary<string, string>> LoadDictionaryMapAsync(
@@ -390,9 +377,13 @@ public sealed class MoySkladProductService
 
         return lensFilters.Length == 0
             ? SearchTerms
-                .Select(searchTerm => $"{ProductsEndpoint}?limit={ProductsPageLimit}&search={Uri.EscapeDataString(searchTerm)}&expand=attributes,images")
+                .Select(searchTerm => $"{ProductsEndpoint}?limit={ProductsPerShapeLimit}&search={Uri.EscapeDataString(searchTerm)}&expand=attributes,images")
                 .ToArray()
-            : [BuildFilteredProductsUri(lensFilters, shapeNames, audienceFilters)];
+            : shapeNames.Length == 0
+                ? [BuildFilteredProductsUri(lensFilters, [], audienceFilters)]
+                : shapeNames
+                    .Select(shapeHref => BuildFilteredProductsUri(lensFilters, [shapeHref], audienceFilters))
+                    .ToArray();
     }
 
     private static string BuildFilteredProductsUri(
@@ -402,6 +393,8 @@ public sealed class MoySkladProductService
     {
         var filters = new List<string>
         {
+            "type=product",
+            "stockMode=positiveOnly",
             $"{HideFromSiteAttributeFilter}=false"
         };
 
@@ -409,9 +402,9 @@ public sealed class MoySkladProductService
         filters.AddRange(audienceHrefs.Select(href => $"{AudienceAttributeFilter}={href}"));
         filters.AddRange(frameShapeHrefs.Select(href => $"{FrameShapeAttributeFilter}={href}"));
 
-        var uriBuilder = new UriBuilder(ProductsEndpoint)
+        var uriBuilder = new UriBuilder(AssortmentEndpoint)
         {
-            Query = $"limit={ProductsPageLimit}&expand=attributes,images&filter={Uri.EscapeDataString(string.Join(';', filters))}"
+            Query = $"limit={ProductsPerShapeLimit}&expand=attributes,images&filter={Uri.EscapeDataString(string.Join(';', filters))}"
         };
 
         return uriBuilder.Uri.AbsoluteUri;
@@ -464,36 +457,6 @@ public sealed class MoySkladProductService
             .ToArray();
     }
 
-    private static ProductPage ParseProductPage(string responseText)
-    {
-        using var document = JsonDocument.Parse(responseText);
-        var root = document.RootElement;
-        var totalSize = root.TryGetProperty("meta", out var meta)
-            && meta.TryGetProperty("size", out var size)
-            && size.TryGetInt32(out var parsedSize)
-                ? parsedSize
-                : (int?)null;
-
-        if (!root.TryGetProperty("rows", out var rows) || rows.ValueKind != JsonValueKind.Array)
-        {
-            return new ProductPage([], 0, totalSize);
-        }
-
-        var products = rows
-            .EnumerateArray()
-            .Select(ParseProduct)
-            .Where(product => product is not null)
-            .Cast<MoySkladProduct>()
-            .ToArray();
-
-        return new ProductPage(products, rows.GetArrayLength(), totalSize);
-    }
-
-    private sealed record ProductPage(
-        IReadOnlyList<MoySkladProduct> Products,
-        int RowCount,
-        int? TotalSize);
-
     private static MoySkladProduct? ParseProduct(JsonElement row)
     {
         var name = GetString(row, "name");
@@ -516,6 +479,10 @@ public sealed class MoySkladProductService
         attributes.TryGetValue(AttributeAudience, out var audience);
         var stock = ReadStock(row);
         var imageUrl = ReadImageUrl(row);
+        if (string.IsNullOrWhiteSpace(imageUrl))
+        {
+            return null;
+        }
 
         return new MoySkladProduct(
             GetString(row, "id") ?? Guid.NewGuid().ToString("N"),
