@@ -63,10 +63,12 @@ public sealed class FaceFrameValidator
             return FaceFrameValidationResult.Rejected("Не удалось определить положение лица.");
         }
 
-        var faceWidth = eyeDistance * 2.8f;
-        var faceHeight = eyeDistance * 4.0f;
+        // The Honor Pad X9b Max is used upright and closer to the customer.
+        // Estimate the full face so validation matches the wider portrait guide.
+        var faceWidth = eyeDistance * (float)config.FaceWidthFromEyeDistance;
+        var faceHeight = eyeDistance * (float)config.FaceHeightFromEyeDistance;
         var faceCenterX = midpoint.X;
-        var faceCenterY = midpoint.Y + eyeDistance * 0.65f;
+        var faceCenterY = midpoint.Y + eyeDistance * (float)config.FaceCenterYOffsetFromEyes;
         var detectorFaceRect = new FaceRect(
             faceCenterX - faceWidth / 2,
             faceCenterY - faceHeight / 2,
@@ -159,10 +161,10 @@ public sealed class FaceFrameValidator
             return "Лицо слишком маленькое или слишком крупное.";
         }
 
-        // The legacy Android detector estimates a face rectangle from eye distance and
-        // commonly overshoots a close, fully visible face by a few percent on the D-01.
-        var horizontalTolerance = frameWidth * 0.02;
-        var verticalTolerance = frameHeight * 0.02;
+        // A close portrait can naturally leave a small margin outside the estimated
+        // rectangle without cutting off the actual face.
+        var horizontalTolerance = frameWidth * config.EdgeToleranceRatio;
+        var verticalTolerance = frameHeight * config.EdgeToleranceRatio;
         if (faceRect.Left < -horizontalTolerance || faceRect.Top < -verticalTolerance
             || faceRect.Right > frameWidth + horizontalTolerance
             || faceRect.Bottom > frameHeight + verticalTolerance)
@@ -182,8 +184,8 @@ public sealed class FaceFrameValidator
         var faceCx = faceRect.CenterX;
         var faceCy = faceRect.CenterY;
         var frameCx = frameWidth / 2.0;
-        // Matches the visual guide, which is raised by 10% of its own height.
-        var frameCy = frameHeight * 0.455;
+        // The portrait guide is nearly centred instead of being raised for a side camera.
+        var frameCy = frameHeight * config.GuideCenterYRatio;
         var dx = Math.Abs(faceCx - frameCx) / (frameWidth / 2.0);
         var dy = Math.Abs(faceCy - frameCy) / (frameHeight / 2.0);
 
@@ -270,16 +272,18 @@ public sealed class FaceFrameValidator
 
 public sealed class FaceValidationConfig
 {
-    // The D-01 front camera is soft and noisy, so confidence and sharpness must stay
-    // permissive. A real face, valid eye distance, size and complete bounds are still mandatory.
-    public double MinConfidence { get; set; } = 0.28;
-    // On the 21.5-inch D-01, a visible gap of about 1 cm inside the guide makes
-    // the detected face area roughly 40% smaller than when it touches the oval.
-    public double FaceRatioMin { get; set; } = 0.04;
-    public double FaceRatioMax { get; set; } = 0.72;
-    // Ten percent more positioning tolerance without allowing an incomplete face.
-    public double CenterDxMax { get; set; } = 0.385;
-    public double CenterDyMax { get; set; } = 0.33;
+    // The portrait tablet is held closer than the prior installation. Keep detection
+    // comfortable for a natural pose while requiring a complete, centred face.
+    public double MinConfidence { get; set; } = 0.26;
+    public double FaceRatioMin { get; set; } = 0.065;
+    public double FaceRatioMax { get; set; } = 0.80;
+    public double CenterDxMax { get; set; } = 0.34;
+    public double CenterDyMax { get; set; } = 0.31;
+    public double EdgeToleranceRatio { get; set; } = 0.045;
+    public double GuideCenterYRatio { get; set; } = 0.47;
+    public double FaceWidthFromEyeDistance { get; set; } = 3.0;
+    public double FaceHeightFromEyeDistance { get; set; } = 4.15;
+    public double FaceCenterYOffsetFromEyes { get; set; } = 0.62;
     public double SharpnessThreshold { get; set; } = 3.5;
     public double BrightnessMin { get; set; } = 15;
     public double BrightnessMax { get; set; } = 250;

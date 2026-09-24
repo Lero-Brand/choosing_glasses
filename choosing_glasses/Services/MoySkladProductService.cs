@@ -9,7 +9,9 @@ namespace choosing_glasses;
 public sealed class MoySkladProductService
 {
     private static readonly TimeSpan ProductCacheLifetime = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan NetworkTimeout = TimeSpan.FromSeconds(20);
     private static readonly ConcurrentDictionary<string, CachedProducts> ProductCache = new();
+    private const string GenericProductsCacheKey = "generic-frame-products";
     private const int ProductsPerShapeLimit = 15;
     private const int MaxParallelProductRequests = 4;
     private const string ProductsEndpoint = "https://api.moysklad.ru/api/remap/1.2/entity/product";
@@ -42,8 +44,11 @@ public sealed class MoySkladProductService
 
     private readonly HttpClient _httpClient = new(new SocketsHttpHandler
     {
-        AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
-    });
+        AutomaticDecompression = DecompressionMethods.GZip
+    })
+    {
+        Timeout = NetworkTimeout
+    };
 
     public async Task<IReadOnlyList<MoySkladProduct>> GetFrameProductsAsync(
         GlassesCategory category,
@@ -104,6 +109,12 @@ public sealed class MoySkladProductService
 
     public async Task<IReadOnlyList<MoySkladProduct>> GetFrameProductsAsync(CancellationToken cancellationToken = default)
     {
+        if (ProductCache.TryGetValue(GenericProductsCacheKey, out var cachedProducts)
+            && cachedProducts.ExpiresAt > DateTimeOffset.UtcNow)
+        {
+            return cachedProducts.Products;
+        }
+
         var accessToken = Environment.GetEnvironmentVariable("MOYSKLAD_TOKEN");
         var login = Environment.GetEnvironmentVariable("MOYSKLAD_LOGIN");
         var password = Environment.GetEnvironmentVariable("MOYSKLAD_PASSWORD");
@@ -115,7 +126,9 @@ public sealed class MoySkladProductService
 
         if (!string.IsNullOrWhiteSpace(accessToken))
         {
-            return await LoadFrameProductsByTokenAsync(accessToken, cancellationToken);
+            var result = await LoadFrameProductsByTokenAsync(accessToken, cancellationToken);
+            ProductCache[GenericProductsCacheKey] = new CachedProducts(result, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
+            return result;
         }
 
         if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
@@ -124,7 +137,9 @@ public sealed class MoySkladProductService
             password = AppSecrets.MoySkladPassword;
         }
 
-        return await LoadFrameProductsAsync(login, password, cancellationToken);
+        var loadedResult = await LoadFrameProductsAsync(login, password, cancellationToken);
+        ProductCache[GenericProductsCacheKey] = new CachedProducts(loadedResult, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
+        return loadedResult;
     }
 
     public async Task<IReadOnlyList<MoySkladProduct>> FindFramesAsync(
@@ -161,18 +176,11 @@ public sealed class MoySkladProductService
             using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
             request.Headers.Authorization = CreateBasicAuthHeader(login, password);
             request.Headers.TryAddWithoutValidation("Accept", "application/json;charset=utf-8");
-            request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
 
             using var response = await _httpClient.SendAsync(request, cancellationToken);
             var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                if (response.StatusCode == HttpStatusCode.UnsupportedMediaType)
-                {
-                    throw new HttpRequestException(
-                        "МойСклад отклонил доступ по логину и паролю (HTTP 415). Нужен Bearer-токен JSON API 1.2 в `MOYSKLAD_TOKEN` или `AppSecrets.MoySkladAccessToken`.");
-                }
-
                 throw new HttpRequestException(
                     $"MoySklad {(int)response.StatusCode} {response.ReasonPhrase}: {responseText}");
             }
@@ -220,7 +228,6 @@ public sealed class MoySkladProductService
             using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
             request.Headers.TryAddWithoutValidation("Accept", "application/json;charset=utf-8");
-            request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
 
             using var response = await _httpClient.SendAsync(request, cancellationToken);
             var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -287,7 +294,6 @@ public sealed class MoySkladProductService
                 using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
                 request.Headers.Authorization = authHeader;
                 request.Headers.TryAddWithoutValidation("Accept", "application/json;charset=utf-8");
-                request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
 
                 using var response = await _httpClient.SendAsync(request, cancellationToken);
                 var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -322,7 +328,6 @@ public sealed class MoySkladProductService
         using var request = new HttpRequestMessage(HttpMethod.Get, dictionaryEndpoint);
         request.Headers.Authorization = authHeader;
         request.Headers.TryAddWithoutValidation("Accept", "application/json;charset=utf-8");
-        request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
 
         using var response = await _httpClient.SendAsync(request, cancellationToken);
         var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -479,10 +484,6 @@ public sealed class MoySkladProductService
         attributes.TryGetValue(AttributeAudience, out var audience);
         var stock = ReadStock(row);
         var imageUrl = ReadImageUrl(row);
-        if (string.IsNullOrWhiteSpace(imageUrl))
-        {
-            return null;
-        }
 
         return new MoySkladProduct(
             GetString(row, "id") ?? Guid.NewGuid().ToString("N"),

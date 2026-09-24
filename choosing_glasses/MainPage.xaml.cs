@@ -1,6 +1,5 @@
 ﻿using CommunityToolkit.Maui.Core;
 using Microsoft.Maui.Graphics;
-using SkiaSharp;
 
 namespace choosing_glasses;
 
@@ -11,7 +10,8 @@ public partial class MainPage : ContentPage
     private readonly GlassesRecommendationService _recommendationService = new();
     private readonly FaceGuideDrawable _guideDrawable = new();
     private bool _isProcessing;
-    private double _lastLayoutScale;
+    private double _lastLayoutWidth;
+    private double _lastLayoutHeight;
     private GlassesCategory _selectedCategory = GlassesCategory.Sun;
 
     public MainPage()
@@ -32,19 +32,65 @@ public partial class MainPage : ContentPage
             return;
         }
 
-        // Keeps the same proportions whether Android exposes 1080x1920 pixels or density-independent units.
-        var scale = Math.Clamp(Math.Min(width / 390d, height / 844d), 1d, 1.8d);
-        if (Math.Abs(scale - _lastLayoutScale) < 0.01d)
+        if (Math.Abs(width - _lastLayoutWidth) < 1d
+            && Math.Abs(height - _lastLayoutHeight) < 1d)
         {
             return;
         }
 
-        _lastLayoutScale = scale;
-        ApplyLayoutScale(scale);
+        _lastLayoutWidth = width;
+        _lastLayoutHeight = height;
+        ApplyLayoutScale(width, height);
     }
 
-    private void ApplyLayoutScale(double scale)
+    private void ApplyLayoutScale(double width, double height)
     {
+        if (height > width && width >= 700)
+        {
+            var tabletScale = Math.Clamp(width / 1040d, 0.92d, 1.10d);
+            var sideInset = Math.Clamp(width * 0.052d, 44d, 72d);
+
+            RootGrid.RowSpacing = 14 * tabletScale;
+            HeaderBorder.Padding = new Thickness(20 * tabletScale, 12 * tabletScale);
+            LogoBorder.WidthRequest = 54 * tabletScale;
+            LogoBorder.HeightRequest = 54 * tabletScale;
+            TitleLabel.FontSize = 24 * tabletScale;
+            SubtitleLabel.FontSize = 15 * tabletScale;
+            HintLabel.FontSize = 18 * tabletScale;
+
+            CameraBorder.Margin = new Thickness(sideInset, 0);
+            CameraBorder.MinimumHeightRequest = Math.Clamp(height * 0.43d, 620d, 820d);
+
+            CategoryStack.Margin = new Thickness(sideInset, 24 * tabletScale, sideInset, 0);
+            CategoryStack.Spacing = 14 * tabletScale;
+            SunOptionBorder.Padding = 18 * tabletScale;
+            OpticalOptionBorder.Padding = 18 * tabletScale;
+            SunIconBorder.WidthRequest = 66 * tabletScale;
+            SunIconBorder.HeightRequest = 66 * tabletScale;
+            OpticalIconBorder.WidthRequest = 66 * tabletScale;
+            OpticalIconBorder.HeightRequest = 66 * tabletScale;
+            SunLabel.FontSize = 20 * tabletScale;
+            OpticalLabel.FontSize = 20 * tabletScale;
+            SunRadioGrid.WidthRequest = 30 * tabletScale;
+            SunRadioGrid.HeightRequest = 30 * tabletScale;
+            OpticalRadioGrid.WidthRequest = 30 * tabletScale;
+            OpticalRadioGrid.HeightRequest = 30 * tabletScale;
+            SunRadioDot.WidthRequest = 12 * tabletScale;
+            SunRadioDot.HeightRequest = 12 * tabletScale;
+            OpticalRadioDot.WidthRequest = 12 * tabletScale;
+            OpticalRadioDot.HeightRequest = 12 * tabletScale;
+
+            ActionGrid.Margin = new Thickness(sideInset, 0, sideInset, 20 * tabletScale);
+            AnalyzeButton.HeightRequest = 68 * tabletScale;
+            AnalyzeButton.FontSize = 24 * tabletScale;
+            AnalyzeButton.CornerRadius = (int)Math.Round(22 * tabletScale);
+            BusyIndicator.WidthRequest = 36 * tabletScale;
+            BusyIndicator.HeightRequest = 36 * tabletScale;
+            return;
+        }
+
+        // Keep the compact layout on phones and small screens.
+        var scale = Math.Clamp(Math.Min(width / 390d, height / 844d), 1d, 1.8d);
         RootGrid.RowSpacing = 10 * scale;
         HeaderBorder.Padding = new Thickness(16 * scale, 10 * scale);
         LogoBorder.WidthRequest = 42 * scale;
@@ -147,7 +193,7 @@ public partial class MainPage : ContentPage
             ConfigureCameraPreviewScaling();
             CameraPreview.IsVisible = true;
             PlaceholderLayer.IsVisible = false;
-            HintLabel.Text = "Смотрите в камеру справа от экрана";
+            HintLabel.Text = "Смотрите прямо в камеру";
         }
         catch (Exception ex)
         {
@@ -200,12 +246,12 @@ public partial class MainPage : ContentPage
             await using var media = await CameraPreview.CaptureImage(captureCts.Token);
             using var memory = new MemoryStream();
             await media.CopyToAsync(memory, captureCts.Token);
-            var photoBytes = NormalizeCapturedPhoto(memory.ToArray());
+            var photoBytes = memory.ToArray();
             var validation = await _recommendationService.ValidatePhotoAsync(photoBytes);
 
             if (!validation.IsValid)
             {
-                HintLabel.Text = "Смотрите в камеру справа от экрана";
+                HintLabel.Text = "Смотрите прямо в камеру";
                 await DisplayAlert("Плохой кадр", validation.ErrorMessage ?? "Не удалось распознать лицо.", "OK");
                 return;
             }
@@ -269,75 +315,6 @@ public partial class MainPage : ContentPage
         BusyIndicator.IsRunning = isBusy;
     }
 
-    private static byte[] NormalizeCapturedPhoto(byte[] sourceBytes)
-    {
-        using var encodedStream = new SKMemoryStream(sourceBytes);
-        using var codec = SKCodec.Create(encodedStream) ?? throw new InvalidOperationException("Не удалось прочитать фото.");
-        using var source = SKBitmap.Decode(codec) ?? throw new InvalidOperationException("Не удалось обработать фото.");
-        using var oriented = ApplyEncodedOrientation(source, codec.EncodedOrigin);
-        using var flipped = new SKBitmap(oriented.Width, oriented.Height, oriented.ColorType, oriented.AlphaType);
-        using var canvas = new SKCanvas(flipped);
-        canvas.Translate(oriented.Width, 0);
-        canvas.Scale(-1, 1);
-        canvas.DrawBitmap(oriented, 0, 0, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
-        canvas.Flush();
-        using var image = SKImage.FromBitmap(flipped);
-        using var data = image.Encode(SKEncodedImageFormat.Jpeg, 92);
-        return data.ToArray();
-    }
-
-    private static SKBitmap ApplyEncodedOrientation(SKBitmap source, SKEncodedOrigin origin)
-    {
-        var swapsDimensions = origin is SKEncodedOrigin.LeftTop
-            or SKEncodedOrigin.RightTop
-            or SKEncodedOrigin.RightBottom
-            or SKEncodedOrigin.LeftBottom;
-        var oriented = new SKBitmap(
-            swapsDimensions ? source.Height : source.Width,
-            swapsDimensions ? source.Width : source.Height,
-            source.ColorType,
-            source.AlphaType);
-
-        using var canvas = new SKCanvas(oriented);
-        switch (origin)
-        {
-            case SKEncodedOrigin.TopRight:
-                canvas.Translate(source.Width, 0);
-                canvas.Scale(-1, 1);
-                break;
-            case SKEncodedOrigin.BottomRight:
-                canvas.Translate(source.Width, source.Height);
-                canvas.RotateDegrees(180);
-                break;
-            case SKEncodedOrigin.BottomLeft:
-                canvas.Translate(0, source.Height);
-                canvas.Scale(1, -1);
-                break;
-            case SKEncodedOrigin.LeftTop:
-                canvas.Translate(0, source.Width);
-                canvas.RotateDegrees(-90);
-                canvas.Scale(-1, 1);
-                break;
-            case SKEncodedOrigin.RightTop:
-                canvas.Translate(source.Height, 0);
-                canvas.RotateDegrees(90);
-                break;
-            case SKEncodedOrigin.RightBottom:
-                canvas.Translate(source.Height, 0);
-                canvas.RotateDegrees(90);
-                canvas.Scale(-1, 1);
-                break;
-            case SKEncodedOrigin.LeftBottom:
-                canvas.Translate(0, source.Width);
-                canvas.RotateDegrees(-90);
-                break;
-        }
-
-        canvas.DrawBitmap(source, 0, 0, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
-        canvas.Flush();
-        return oriented;
-    }
-
     private static async Task EnsureCameraPermissionAsync()
     {
         var status = await Permissions.CheckStatusAsync<Permissions.Camera>();
@@ -357,16 +334,14 @@ internal sealed class FaceGuideDrawable : IDrawable
 {
     public RectF GetGuideBounds(float width, float height)
     {
-        // Keep a small margin around the face while letting it occupy most of the guide.
-        var ovalWidth = MathF.Min(width * 0.30f, height * 0.37f / 1.34f);
-        var ovalHeight = ovalWidth * 1.34f;
-        var ovalX = Math.Clamp(
-            (width - ovalWidth) / 2f,
-            24f,
-            width - ovalWidth - 24f);
-        // The D-01 camera is above/right of the portrait screen: raise the guide by
-        // exactly 10% of its height while keeping it horizontally centered.
-        var ovalY = Math.Max(16f, (height - ovalHeight) / 2f - ovalHeight * 0.10f);
+        const float ratio = 1.28f;
+        var ovalWidth = MathF.Min(width * 0.56f, height * 0.82f / ratio);
+        var ovalHeight = ovalWidth * ratio;
+        var ovalX = (width - ovalWidth) / 2f;
+        var ovalY = Math.Clamp(
+            height * 0.47f - ovalHeight / 2f,
+            16f,
+            height - ovalHeight - 16f);
 
         return new RectF(ovalX, ovalY, ovalWidth, ovalHeight);
     }

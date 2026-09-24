@@ -11,6 +11,12 @@ namespace choosing_glasses;
 public sealed class GlassesRecommendationService
 {
     private const int RecommendationLimit = 8;
+    private const double PortraitGuideCenterX = 0.5;
+    private const double PortraitGuideCenterY = 0.47;
+    private const double PortraitGuideRadiusX = 0.34;
+    private const double PortraitGuideRadiusY = 0.38;
+    private const double PortraitGuideTolerance = 1.06;
+    private const double PortraitFrameEdgeTolerance = 0.045;
     private static readonly HashSet<string> AllowedFrameShapes = new(StringComparer.OrdinalIgnoreCase)
     {
         "Clubmaster",
@@ -96,13 +102,14 @@ public sealed class GlassesRecommendationService
             return new PhotoValidationResult(false, "Не видно человека в кадре. Встаньте в овал и перефотографируйтесь.");
         }
 
-        if (metrics.WidthRatio <= 0.18 || metrics.HeightRatio <= 0.25
-            || (metrics.TouchesImageEdge && (metrics.WidthRatio > 0.82 || metrics.HeightRatio > 0.92)))
+        if (metrics.WidthRatio <= 0.20 || metrics.HeightRatio <= 0.28
+            || (metrics.TouchesImageEdge && (metrics.WidthRatio > 0.86 || metrics.HeightRatio > 0.95)))
         {
             return new PhotoValidationResult(false, "Лицо видно не полностью или оно слишком маленькое. Покажите лицо целиком внутри овала.");
         }
 
-        if (Math.Abs(metrics.CenterX - 0.5) > 0.23 || Math.Abs(metrics.CenterY - 0.5) > 0.27)
+        if (Math.Abs(metrics.CenterX - PortraitGuideCenterX) > 0.30
+            || Math.Abs(metrics.CenterY - PortraitGuideCenterY) > 0.32)
         {
             return new PhotoValidationResult(false, "Лицо не по центру. Встаньте ровно в овал и перефотографируйтесь.");
         }
@@ -198,25 +205,26 @@ public sealed class GlassesRecommendationService
             face.GetMidPoint(midpoint);
             var centerX = midpoint.X / bitmap.Width;
             var eyeDistance = face.EyesDistance();
-            var centerY = (midpoint.Y + eyeDistance * 0.65f) / bitmap.Height;
-            var faceWidth = eyeDistance * 2.8f / bitmap.Width;
-            var faceHeight = eyeDistance * 4.0f / bitmap.Height;
+            var centerY = (midpoint.Y + eyeDistance * 0.62f) / bitmap.Height;
+            var faceWidth = eyeDistance * 3.0f / bitmap.Width;
+            var faceHeight = eyeDistance * 4.15f / bitmap.Height;
             var left = centerX - faceWidth / 2;
             var right = centerX + faceWidth / 2;
             var top = centerY - faceHeight / 2;
             var bottom = centerY + faceHeight / 2;
 
-            if (faceWidth < 0.18 || faceHeight < 0.25)
+            if (faceWidth < 0.20 || faceHeight < 0.28)
             {
                 return new PhotoValidationResult(false, "Лицо слишком маленькое. Подойдите ближе к камере.");
             }
 
-            if (left < 0 || right > 1 || top < 0 || bottom > 1)
+            if (left < -PortraitFrameEdgeTolerance || right > 1 + PortraitFrameEdgeTolerance
+                || top < -PortraitFrameEdgeTolerance || bottom > 1 + PortraitFrameEdgeTolerance)
             {
                 return new PhotoValidationResult(false, "Лицо видно не полностью. Покажите лицо целиком внутри овала.");
             }
 
-            if (!IsInsideGuide(centerX, centerY, 0.23, 0.30, 1.06))
+            if (!IsInsideGuide(centerX, centerY))
             {
                 return new PhotoValidationResult(false, "Лицо находится вне овала. Встаньте ровно по центру.");
             }
@@ -233,31 +241,23 @@ public sealed class GlassesRecommendationService
     private static bool IsInsideGuide(YandexFaceBox faceBox)
     {
         if (faceBox.Width <= 0 || faceBox.Height <= 0
-            || faceBox.Width < 0.18 || faceBox.Height < 0.25
-            || faceBox.Left < 0 || faceBox.Top < 0
-            || faceBox.Left + faceBox.Width > 1
-            || faceBox.Top + faceBox.Height > 1
-            || faceBox.Left < 0.03 || faceBox.Top < 0.03
-            || faceBox.Left + faceBox.Width > 0.97
-            || faceBox.Top + faceBox.Height > 0.97)
+            || faceBox.Width < 0.20 || faceBox.Height < 0.28
+            || faceBox.Left < -PortraitFrameEdgeTolerance || faceBox.Top < -PortraitFrameEdgeTolerance
+            || faceBox.Left + faceBox.Width > 1 + PortraitFrameEdgeTolerance
+            || faceBox.Top + faceBox.Height > 1 + PortraitFrameEdgeTolerance)
         {
             return false;
         }
 
         var centerX = faceBox.Left + faceBox.Width / 2;
         var centerY = faceBox.Top + faceBox.Height / 2;
-        return IsInsideGuide(centerX, centerY, 0.27, 0.34, 1.06);
+        return IsInsideGuide(centerX, centerY);
     }
 
-    private static bool IsInsideGuide(
-        double centerX,
-        double centerY,
-        double radiusX,
-        double radiusY,
-        double tolerance)
+    private static bool IsInsideGuide(double centerX, double centerY)
     {
-        return Math.Pow((centerX - 0.5) / radiusX, 2)
-               + Math.Pow((centerY - 0.5) / radiusY, 2) <= tolerance;
+        return Math.Pow((centerX - PortraitGuideCenterX) / PortraitGuideRadiusX, 2)
+               + Math.Pow((centerY - PortraitGuideCenterY) / PortraitGuideRadiusY, 2) <= PortraitGuideTolerance;
     }
 
     public async Task<RecommendationSessionResult> AnalyzeAsync(
@@ -271,13 +271,34 @@ public sealed class GlassesRecommendationService
 
         var analysis = await AnalyzeFaceAsync(photoBytes, metrics, cancellationToken);
 
-        var products = await _moySkladProductService.GetFrameProductsAsync(
-            category,
-            analysis.RecommendedShapes,
-            audience,
-            cancellationToken);
+        IReadOnlyList<MoySkladProduct> products;
+        var usedGenericCatalog = false;
+        try
+        {
+            products = await _moySkladProductService.GetFrameProductsAsync(
+                category,
+                analysis.RecommendedShapes,
+                audience,
+                cancellationToken);
+        }
+        catch (HttpRequestException) when (!cancellationToken.IsCancellationRequested)
+        {
+            products = await _moySkladProductService.GetFrameProductsAsync(cancellationToken);
+            usedGenericCatalog = true;
+        }
+
+        if (products.Count == 0)
+        {
+            products = await _moySkladProductService.GetFrameProductsAsync(cancellationToken);
+            usedGenericCatalog = true;
+        }
 
         var items = await RankCatalogAsync(photoBytes, products, category, analysis, audience, cancellationToken);
+        if (items.Count == 0 && !usedGenericCatalog)
+        {
+            products = await _moySkladProductService.GetFrameProductsAsync(cancellationToken);
+            items = await RankCatalogAsync(photoBytes, products, category, analysis, audience, cancellationToken);
+        }
 
         return new RecommendationSessionResult(
             analysis,
@@ -551,7 +572,6 @@ public sealed class GlassesRecommendationService
         var rankedProducts = products
             .Where(product => MatchesCategory(product, category, audience))
             .Where(product => product.Stock > 0)
-            .Where(product => !string.IsNullOrWhiteSpace(product.ImageUrl))
             .Select(product =>
             {
                 var normalizedShape = NormalizeShape(product.FrameShape, product.Name, product.PathName);
@@ -704,12 +724,6 @@ public sealed class GlassesRecommendationService
             return false;
         }
 
-        if (!string.IsNullOrWhiteSpace(product.FrameShape)
-            && !AllowedFrameShapes.Contains(product.FrameShape))
-        {
-            return false;
-        }
-
         var haystack = string.Join(
             " ",
             product.Name,
@@ -744,12 +758,10 @@ public sealed class GlassesRecommendationService
 
         return category switch
         {
-            GlassesCategory.Sun => lensType is not null
-                                  && SunLensTypes.Contains(lensType)
-                                  && isSun,
-            GlassesCategory.Optical => lensType is not null
-                                      && OpticalLensTypes.Contains(lensType)
-                                      && isOptical,
+            GlassesCategory.Sun => isSun
+                                  && (lensType is null || SunLensTypes.Contains(lensType)),
+            GlassesCategory.Optical => isOptical
+                                      && (lensType is null || OpticalLensTypes.Contains(lensType)),
             _ => true
         };
     }
