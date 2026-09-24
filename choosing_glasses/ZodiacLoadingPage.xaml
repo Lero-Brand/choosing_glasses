@@ -42,15 +42,7 @@
                     <GradientStop Color="#092B57" Offset="1" />
                 </LinearGradientBrush>
             </Border.Background>
-            <VerticalStackLayout Spacing="17" HorizontalOptions="Center">
-                <Label x:Name="LoadingEyebrowLabel"
-                       Text="ПРОГНОЗ НА СТИЛЬ"
-                       TextColor="#E8C46F"
-                       FontSize="12"
-                       CharacterSpacing="0.18"
-                       FontAttributes="Bold"
-                       HorizontalTextAlignment="Center" />
-
+            <VerticalStackLayout Spacing="20" HorizontalOptions="Center">
                 <Grid WidthRequest="174" HeightRequest="174" HorizontalOptions="Center">
                     <Border x:Name="LoadingAura"
                             Margin="6"
@@ -80,11 +72,6 @@
                        FontSize="28"
                        FontAttributes="Bold"
                        HorizontalTextAlignment="Center" />
-                <Label x:Name="LoadingSubtitleLabel"
-                       Text="Сверяем стиль с твоим знаком"
-                       TextColor="#C1D5EC"
-                       FontSize="15"
-                       HorizontalTextAlignment="Center" />
 
                 <ProgressBar x:Name="LoadingProgress"
                              Progress="0"
@@ -92,12 +79,6 @@
                              BackgroundColor="#255486"
                              HeightRequest="7"
                              HorizontalOptions="Fill" />
-                <Label x:Name="LoadingStatusLabel"
-                       Text="1 из 4"
-                       TextColor="#E8C46F"
-                       FontSize="13"
-                       FontAttributes="Bold"
-                       HorizontalTextAlignment="Center" />
             </VerticalStackLayout>
         </Border>
     </Grid>

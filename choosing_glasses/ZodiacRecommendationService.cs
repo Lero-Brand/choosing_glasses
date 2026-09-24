@@ -13,80 +13,36 @@ public sealed class ZodiacRecommendationService
     {
         try
         {
-            var products = await _productService.GetFrameProductsAsync(
-                category,
-                profile.PreferredShapes,
-                audience,
-                cancellationToken);
-
+            var products = await _productService.GetFrameProductsAsync(cancellationToken);
             var recommendations = products
-                .Where(product => product.Stock > 0)
+                .Where(product => product.Stock > 0 && !product.IsHiddenFromSite)
                 .Select(product => CreateRecommendation(product, profile))
                 .OrderByDescending(item => item.Score)
                 .ThenBy(item => item.Name)
                 .GroupBy(item => item.Sku, StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.First())
                 .Take(RecommendationLimit)
+                .Select((item, index) => item with { IsBest = index == 0 })
                 .ToArray();
 
-            return CreateSession(profile, category, audience, recommendations);
+            var catalogMessage = recommendations.Length == 0
+                ? "Подходящих позиций в наличии пока нет."
+                : null;
+            return new ZodiacRecommendationSession(profile, category, audience, recommendations, catalogMessage);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch
         {
-            return CreateFallbackSession(profile, category, audience);
+            return new ZodiacRecommendationSession(
+                profile,
+                category,
+                audience,
+                [],
+                "Позиции пока недоступны. Попробуйте ещё раз.");
         }
-    }
-
-    public ZodiacRecommendationSession CreateFallbackSession(
-        ZodiacProfile profile,
-        GlassesCategory category,
-        AudiencePreference audience) =>
-        CreateSession(profile, category, audience, []);
-
-    private static ZodiacRecommendationSession CreateSession(
-        ZodiacProfile profile,
-        GlassesCategory category,
-        AudiencePreference audience,
-        IReadOnlyCollection<FrameRecommendation> recommendations)
-    {
-        var completeSelection = recommendations
-            .Concat(CreateFallbackRecommendations(profile, category)
-                .Where(fallback => recommendations.All(item => !string.Equals(item.Sku, fallback.Sku, StringComparison.OrdinalIgnoreCase))))
-            .Take(RecommendationLimit)
-            .Select((item, index) => item with { IsBest = index == 0 })
-            .ToArray();
-
-        return new ZodiacRecommendationSession(profile, category, audience, completeSelection);
-    }
-
-    private static IReadOnlyList<FrameRecommendation> CreateFallbackRecommendations(
-        ZodiacProfile profile,
-        GlassesCategory category)
-    {
-        var shapes = profile.PreferredShapes
-            .Concat(["oval", "rectangle", "round", "geometric"])
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(RecommendationLimit)
-            .ToArray();
-        var image = category == GlassesCategory.Sun
-            ? "resource:glasses_sun.svg"
-            : "resource:glasses_optical.svg";
-
-        return shapes
-            .Select((shape, index) => new FrameRecommendation(
-                $"zodiak-{profile.Sign}-{index + 1}",
-                $"Астромодель {index + 1}",
-                shape,
-                ShapeLabel(shape, null),
-                "в стиле знака",
-                "подборка Zodiak",
-                "размер уточняется",
-                image,
-                "Уточнить цену",
-                "Доступность уточняется",
-                94 - index * 4,
-                string.Empty))
-            .ToArray();
     }
 
     private static FrameRecommendation CreateRecommendation(MoySkladProduct product, ZodiacProfile profile)
@@ -98,16 +54,15 @@ public sealed class ZodiacRecommendationService
             ?.index ?? profile.PreferredShapes.Count;
         var stockBonus = product.Stock >= 5 ? 4 : product.Stock >= 2 ? 2 : 0;
         var score = Math.Clamp(92 - shapeRank * 8 + stockBonus, 58, 96);
-        var name = BuildDisplayName(product);
 
         return new FrameRecommendation(
             product.Article ?? product.Code ?? product.Id,
-            name,
+            BuildDisplayName(product),
             shapeKey ?? string.Empty,
             ShapeLabel(shapeKey, product.FrameShape),
-            product.Color ?? "цвет не указан",
-            product.Material ?? "материал не указан",
-            product.Size ?? "размер не указан",
+            product.Color ?? "Цвет не указан",
+            product.Material ?? "Материал не указан",
+            product.Size ?? "Размер не указан",
             product.ImageUrl,
             product.SalePrice is decimal price ? GlassesRecommendationService.FormatPrice(price) : "Цена по запросу",
             GlassesRecommendationService.StockLabel((int)Math.Round(product.Stock, MidpointRounding.AwayFromZero)),
@@ -162,9 +117,5 @@ public sealed record ZodiacRecommendationSession(
     ZodiacProfile Profile,
     GlassesCategory Category,
     AudiencePreference Audience,
-    IReadOnlyList<FrameRecommendation> Recommendations)
-{
-    public string CategoryTitle => Category == GlassesCategory.Sun
-        ? "Солнцезащитные очки"
-        : "Оправы для зрения";
-}
+    IReadOnlyList<FrameRecommendation> Recommendations,
+    string? CatalogMessage = null);

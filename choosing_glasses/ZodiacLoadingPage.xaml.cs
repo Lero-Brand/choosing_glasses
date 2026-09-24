@@ -26,7 +26,6 @@ public partial class ZodiacLoadingPage : ContentPage
         SignGlyphLabel.TextColor = Color.FromArgb(profile.AccentColor);
         LoadingRing.Stroke = Color.FromArgb(profile.AccentColor);
         LoadingAura.BackgroundColor = Color.FromArgb(profile.DeepColor);
-        LoadingSubtitleLabel.Text = $"{profile.Name} — настраиваем подборку";
     }
 
     protected override void OnAppearing()
@@ -70,17 +69,15 @@ public partial class ZodiacLoadingPage : ContentPage
         LoadingCard.WidthRequest = Math.Min(width - horizontalPadding * 2d, isTabletPortrait ? 530d : 440d);
         LoadingCard.Padding = new Thickness(isTabletPortrait ? 38d : 28d, isTabletPortrait ? 42d : 32d);
         LoadingTitleLabel.FontSize = isTabletPortrait ? 30d : 25d;
-        LoadingSubtitleLabel.FontSize = isTabletPortrait ? 16d : 14d;
     }
 
     private async Task LoadRecommendationsAsync(CancellationToken cancellationToken)
     {
-        using var catalogCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var recommendationsTask = _recommendationService.GetRecommendationsAsync(
             _profile,
             _category,
             _audience,
-            catalogCts.Token);
+            cancellationToken);
 
         try
         {
@@ -88,26 +85,36 @@ public partial class ZodiacLoadingPage : ContentPage
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            _ = ObserveResultAsync(recommendationsTask);
             return;
         }
 
         if (cancellationToken.IsCancellationRequested)
         {
-            _ = ObserveResultAsync(recommendationsTask);
             return;
         }
 
+        if (!recommendationsTask.IsCompleted)
+        {
+            LoadingTitleLabel.Text = "Подбираем варианты…";
+        }
+
         ZodiacRecommendationSession session;
-        if (recommendationsTask.IsCompletedSuccessfully)
+        try
         {
             session = await recommendationsTask;
         }
-        else
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            catalogCts.Cancel();
-            session = _recommendationService.CreateFallbackSession(_profile, _category, _audience);
-            _ = ObserveResultAsync(recommendationsTask);
+            return;
+        }
+        catch
+        {
+            session = new ZodiacRecommendationSession(
+                _profile,
+                _category,
+                _audience,
+                [],
+                "Позиции пока недоступны. Попробуйте ещё раз.");
         }
 
         if (cancellationToken.IsCancellationRequested)
@@ -121,21 +128,18 @@ public partial class ZodiacLoadingPage : ContentPage
 
     private async Task PlayForecastAsync(CancellationToken cancellationToken)
     {
-        var stages = new (string Title, string Subtitle, string Step)[]
+        var stages = new[]
         {
-            ("Смотрим прогноз…", $"Читаем энергию знака {_profile.Name}", "1 из 4"),
-            ("Сверяем характер знака…", "Ищем настроение твоего образа", "2 из 4"),
-            ("Подбираем оправы…", "Отбираем только четыре позиции", "3 из 4"),
-            ("Готовим подборку…", "Почти готово", "4 из 4")
+            "Смотрим прогноз…",
+            "Сверяем характер знака…",
+            "Подбираем оправы…",
+            "Готовим подборку…"
         };
 
         for (var index = 0; index < stages.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var stage = stages[index];
-            LoadingTitleLabel.Text = stage.Title;
-            LoadingSubtitleLabel.Text = stage.Subtitle;
-            LoadingStatusLabel.Text = stage.Step;
+            LoadingTitleLabel.Text = stages[index];
             await LoadingProgress.ProgressTo((index + 1d) / stages.Length, 1250u, Easing.Linear);
         }
     }
@@ -166,14 +170,4 @@ public partial class ZodiacLoadingPage : ContentPage
         }
     }
 
-    private static async Task ObserveResultAsync(Task<ZodiacRecommendationSession> task)
-    {
-        try
-        {
-            await task;
-        }
-        catch
-        {
-        }
-    }
 }

@@ -13,9 +13,7 @@ public partial class ResultsPage : ContentPage
     public ResultsPage(RecommendationSessionResult session)
     {
         InitializeComponent();
-        _recommendations = session.Recommendations
-            .Where(item => !string.IsNullOrWhiteSpace(item.ImageUrl))
-            .ToArray();
+        _recommendations = session.Recommendations.ToArray();
         RenderEmptyStateIfNeeded();
     }
 
@@ -88,7 +86,7 @@ public partial class ResultsPage : ContentPage
         ResultsGrid.RowDefinitions.Clear();
         ResultsGrid.Add(new Label
         {
-            Text = "Подходящих очков с фото в наличии не найдено.",
+            Text = "Подходящих очков в наличии не найдено.",
             TextColor = Color.FromArgb("#11172B"),
             FontSize = 22,
             HorizontalTextAlignment = TextAlignment.Center,
@@ -105,13 +103,11 @@ public partial class ResultsPage : ContentPage
         }
 
         var isTabletPortrait = Height > Width && Width >= 700;
-        var columns = ResultsScroll.Width >= 600 ? 2 : 1;
-        var visibleRows = columns == 2 ? 4 : 5;
-        var spacing = isTabletPortrait ? 16d : 8d;
-        var cardHeight = columns == 2
-            ? Math.Max(isTabletPortrait ? 176d : 112d, (ResultsScroll.Height - (visibleRows - 1) * spacing) / visibleRows)
-            : 132d;
-        var metrics = CardMetrics.ForHeight(cardHeight, isTabletPortrait);
+        var spacing = isTabletPortrait ? 18d : 10d;
+        var cardHeight = isTabletPortrait
+            ? Math.Clamp(ResultsScroll.Width * 0.3d, 220d, 300d)
+            : Math.Clamp(ResultsScroll.Width * 0.38d, 146d, 192d);
+        var metrics = CardMetrics.ForHorizontalRow(cardHeight, isTabletPortrait);
 
         RootGrid.Padding = isTabletPortrait
             ? new Thickness(Math.Clamp(Width * 0.05d, 34d, 76d), 26d, Math.Clamp(Width * 0.05d, 34d, 76d), 34d)
@@ -128,19 +124,16 @@ public partial class ResultsPage : ContentPage
         ResultsGrid.ColumnDefinitions.Clear();
         ResultsGrid.RowDefinitions.Clear();
 
-        for (var column = 0; column < columns; column++)
-        {
-            ResultsGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-        }
+        ResultsGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
 
-        for (var row = 0; row < (int)Math.Ceiling(_recommendations.Count / (double)columns); row++)
+        for (var row = 0; row < _recommendations.Count; row++)
         {
             ResultsGrid.RowDefinitions.Add(new RowDefinition(new GridLength(cardHeight)));
         }
 
         for (var index = 0; index < _recommendations.Count; index++)
         {
-            ResultsGrid.Add(CreateRecommendationCard(_recommendations[index], metrics), index % columns, index / columns);
+            ResultsGrid.Add(CreateRecommendationCard(_recommendations[index], metrics), 0, index);
         }
     }
 
@@ -154,18 +147,18 @@ public partial class ResultsPage : ContentPage
                 new ColumnDefinition(GridLength.Star)
             },
             ColumnSpacing = metrics.Gap,
-            VerticalOptions = LayoutOptions.Center,
             RowDefinitions =
             {
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Star),
                 new RowDefinition(GridLength.Auto)
             }
         };
 
         var productImage = CreateProductImage(item, metrics);
         cardGrid.Add(productImage, 0, 0);
-        productImage.SetValue(Grid.RowSpanProperty, 3);
+        productImage.SetValue(Grid.RowSpanProperty, 4);
 
         var nameLabel = new Label
         {
@@ -198,7 +191,7 @@ public partial class ResultsPage : ContentPage
 
         cardGrid.Add(nameLabel, 1, 0);
         cardGrid.Add(metaLabel, 1, 1);
-        cardGrid.Add(priceLabel, 1, 2);
+        cardGrid.Add(priceLabel, 1, 3);
 
         return new Border
         {
@@ -207,6 +200,7 @@ public partial class ResultsPage : ContentPage
             StrokeThickness = item.IsBest ? 2 : 1,
             StrokeShape = new RoundRectangle { CornerRadius = metrics.CardRadius },
             Padding = metrics.CardPadding,
+            HorizontalOptions = LayoutOptions.Fill,
             Content = cardGrid
         };
     }
@@ -222,9 +216,27 @@ public partial class ResultsPage : ContentPage
             Content = new Image
             {
                 Aspect = Aspect.AspectFit,
-                Source = ImageSource.FromUri(new Uri(item.ImageUrl!))
+                Source = CreateProductImageSource(item.ImageUrl)
             }
         };
+    }
+
+    private static ImageSource CreateProductImageSource(string? imageUrl)
+    {
+        if (string.IsNullOrWhiteSpace(imageUrl))
+        {
+            return ImageSource.FromFile("glasses_sun.svg");
+        }
+
+        const string resourcePrefix = "resource:";
+        if (imageUrl.StartsWith(resourcePrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return ImageSource.FromFile(imageUrl[resourcePrefix.Length..]);
+        }
+
+        return Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri)
+            ? ImageSource.FromUri(uri)
+            : ImageSource.FromFile("glasses_sun.svg");
     }
 
     private readonly record struct CardMetrics(
@@ -238,14 +250,24 @@ public partial class ResultsPage : ContentPage
         double CardRadius,
         double ImageRadius)
     {
-        public static CardMetrics ForHeight(double cardHeight, bool isTabletPortrait)
+        public static CardMetrics ForHorizontalRow(double cardHeight, bool isTabletPortrait)
         {
             if (!isTabletPortrait)
             {
-                return new CardMetrics(88, 10, 8, 3, 14, 11, 15, 20, 12);
+                var compactImageSize = Math.Clamp(cardHeight - 36d, 106d, 150d);
+                return new CardMetrics(
+                    compactImageSize,
+                    12,
+                    12,
+                    4,
+                    16,
+                    12,
+                    17,
+                    20,
+                    14);
             }
 
-            var imageSize = Math.Clamp(cardHeight - 56d, 132d, 220d);
+            var imageSize = Math.Clamp(cardHeight - 46d, 168d, 238d);
             return new CardMetrics(
                 imageSize,
                 Math.Clamp(cardHeight * 0.08d, 16d, 24d),
