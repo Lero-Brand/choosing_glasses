@@ -5,16 +5,20 @@
              Shell.NavBarIsVisible="False"
              BackgroundColor="#E6E9F0">
 
-    <Grid Padding="24">
-        <VerticalStackLayout Spacing="20"
+    <Grid x:Name="RootGrid"
+          Padding="24">
+        <VerticalStackLayout x:Name="LoadingStack"
+                             Spacing="20"
                              HorizontalOptions="Center"
                              VerticalOptions="Center">
-            <ActivityIndicator IsRunning="True"
+            <ActivityIndicator x:Name="LoadingIndicator"
+                               IsRunning="True"
                                Color="#5B64FF"
                                WidthRequest="56"
                                HeightRequest="56" />
 
-            <Label Text="Подбираем варианты"
+            <Label x:Name="LoadingLabel"
+                   Text="Подбираем варианты"
                    TextColor="#11172B"
                    FontSize="28"
                    FontAttributes="Bold"

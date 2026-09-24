@@ -7,6 +7,8 @@ public partial class LoadingPage : ContentPage
     private readonly AudiencePreference _audience;
     private readonly GlassesRecommendationService _recommendationService = new();
     private bool _started;
+    private double _lastLayoutWidth;
+    private double _lastLayoutHeight;
 
     public LoadingPage(byte[] photoBytes, GlassesCategory category, AudiencePreference audience)
     {
@@ -14,6 +16,35 @@ public partial class LoadingPage : ContentPage
         _photoBytes = photoBytes;
         _category = category;
         _audience = audience;
+    }
+
+    protected override void OnSizeAllocated(double width, double height)
+    {
+        base.OnSizeAllocated(width, height);
+
+        if (width <= 0 || height <= 0)
+        {
+            return;
+        }
+
+        if (Math.Abs(width - _lastLayoutWidth) < 1d && Math.Abs(height - _lastLayoutHeight) < 1d)
+        {
+            return;
+        }
+
+        _lastLayoutWidth = width;
+        _lastLayoutHeight = height;
+
+        var isTabletPortrait = height > width && width >= 700;
+        var scale = isTabletPortrait
+            ? Math.Clamp(width / 780d, 1d, 1.35d)
+            : Math.Clamp(Math.Min(width / 390d, height / 844d), 1d, 1.8d);
+
+        RootGrid.Padding = new Thickness((isTabletPortrait ? 48d : 24d) * scale);
+        LoadingStack.Spacing = (isTabletPortrait ? 28d : 20d) * scale;
+        LoadingIndicator.WidthRequest = (isTabletPortrait ? 78d : 56d) * scale;
+        LoadingIndicator.HeightRequest = (isTabletPortrait ? 78d : 56d) * scale;
+        LoadingLabel.FontSize = (isTabletPortrait ? 36d : 28d) * scale;
     }
 
     protected override void OnAppearing()

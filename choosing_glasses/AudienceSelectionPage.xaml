@@ -5,12 +5,15 @@
              Shell.NavBarIsVisible="False"
              BackgroundColor="#E6E9F0">
 
-    <Grid RowDefinitions="Auto,*,Auto"
+    <Grid x:Name="RootGrid"
+          RowDefinitions="Auto,*,Auto"
           RowSpacing="20"
           Padding="14,16,14,16">
-        <Grid ColumnDefinitions="52,*"
+        <Grid x:Name="HeaderGrid"
+              ColumnDefinitions="52,*"
               VerticalOptions="Center">
-            <ImageButton Source="back_arrow.svg"
+            <ImageButton x:Name="BackButton"
+                         Source="back_arrow.svg"
                          Clicked="OnBackClicked"
                          WidthRequest="52"
                          HeightRequest="52"
@@ -20,7 +23,8 @@
                          HorizontalOptions="Start"
                          VerticalOptions="Center" />
 
-            <Label Grid.Column="1"
+            <Label x:Name="TitleLabel"
+                   Grid.Column="1"
                    Text="Кому подобрать"
                    TextColor="#11172B"
                    FontSize="22"
@@ -30,7 +34,8 @@
                    Margin="-52,0,0,0" />
         </Grid>
 
-        <VerticalStackLayout Grid.Row="1"
+        <VerticalStackLayout x:Name="OptionsStack"
+                             Grid.Row="1"
                              VerticalOptions="Center"
                              Spacing="12">
             <Border x:Name="WomenOptionBorder"
@@ -44,12 +49,14 @@
                 </Border.GestureRecognizers>
                 <Grid ColumnDefinitions="*,Auto"
                       ColumnSpacing="10">
-                    <Label Text="Женские"
+                    <Label x:Name="WomenLabel"
+                           Text="Женские"
                            TextColor="#11172B"
                            FontSize="18"
                            VerticalTextAlignment="Center" />
 
-                    <Grid Grid.Column="1"
+                    <Grid x:Name="WomenRadioGrid"
+                          Grid.Column="1"
                           WidthRequest="24"
                           HeightRequest="24"
                           VerticalOptions="Center">
@@ -81,12 +88,14 @@
                 </Border.GestureRecognizers>
                 <Grid ColumnDefinitions="*,Auto"
                       ColumnSpacing="10">
-                    <Label Text="Мужские"
+                    <Label x:Name="MenLabel"
+                           Text="Мужские"
                            TextColor="#11172B"
                            FontSize="18"
                            VerticalTextAlignment="Center" />
 
-                    <Grid Grid.Column="1"
+                    <Grid x:Name="MenRadioGrid"
+                          Grid.Column="1"
                           WidthRequest="24"
                           HeightRequest="24"
                           VerticalOptions="Center">
@@ -96,44 +105,6 @@
                                 StrokeThickness="2"
                                 StrokeShape="RoundRectangle 999" />
                         <Border x:Name="MenRadioDot"
-                                WidthRequest="10"
-                                HeightRequest="10"
-                                BackgroundColor="#5B64FF"
-                                StrokeThickness="0"
-                                StrokeShape="RoundRectangle 999"
-                                IsVisible="False"
-                                HorizontalOptions="Center"
-                                VerticalOptions="Center" />
-                    </Grid>
-                </Grid>
-            </Border>
-
-            <Border x:Name="UnisexOptionBorder"
-                    IsVisible="False"
-                    BackgroundColor="White"
-                    Stroke="#E1E6F2"
-                    StrokeThickness="2"
-                    StrokeShape="RoundRectangle 18"
-                    Padding="14">
-                <Border.GestureRecognizers>
-                </Border.GestureRecognizers>
-                <Grid ColumnDefinitions="*,Auto"
-                      ColumnSpacing="10">
-                    <Label Text="Унисекс"
-                           TextColor="#11172B"
-                           FontSize="18"
-                           VerticalTextAlignment="Center" />
-
-                    <Grid Grid.Column="1"
-                          WidthRequest="24"
-                          HeightRequest="24"
-                          VerticalOptions="Center">
-                        <Border x:Name="UnisexRadio"
-                                BackgroundColor="White"
-                                Stroke="#C9D0E2"
-                                StrokeThickness="2"
-                                StrokeShape="RoundRectangle 999" />
-                        <Border x:Name="UnisexRadioDot"
                                 WidthRequest="10"
                                 HeightRequest="10"
                                 BackgroundColor="#5B64FF"

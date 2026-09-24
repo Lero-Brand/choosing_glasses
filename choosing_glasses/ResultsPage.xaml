@@ -4,9 +4,13 @@
              x:Class="choosing_glasses.ResultsPage"
              Shell.NavBarIsVisible="False"
              BackgroundColor="#E6E9F0">
-    <Grid Padding="14,12" RowDefinitions="44,*" RowSpacing="10">
+    <Grid x:Name="RootGrid"
+          Padding="14,12"
+          RowDefinitions="44,*"
+          RowSpacing="10">
         <ImageButton Source="back_arrow.svg"
                      Clicked="OnBackClicked"
+                     x:Name="BackButton"
                      WidthRequest="44"
                      HeightRequest="44"
                      Padding="8"

@@ -4,10 +4,10 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:local="clr-namespace:choosing_glasses"
-    Title="choosing_glasses">
+    Title="ZODIAK LOOK">
 
     <ShellContent
-        Title="Home"
+        Title="Zodiak Look"
         ContentTemplate="{DataTemplate local:MainPage}"
         Route="MainPage" />
 
