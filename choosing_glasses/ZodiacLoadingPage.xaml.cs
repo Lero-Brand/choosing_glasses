@@ -10,6 +10,7 @@ public partial class ZodiacLoadingPage : ContentPage
     private readonly ZodiacRecommendationService _recommendationService = new();
     private bool _started;
     private CancellationTokenSource? _motionCts;
+    private CancellationTokenSource? _loadCts;
 
     public ZodiacLoadingPage(
         ZodiacProfile profile,
@@ -25,9 +26,7 @@ public partial class ZodiacLoadingPage : ContentPage
         SignGlyphLabel.TextColor = Color.FromArgb(profile.AccentColor);
         LoadingRing.Stroke = Color.FromArgb(profile.AccentColor);
         LoadingAura.BackgroundColor = Color.FromArgb(profile.DeepColor);
-        LoadingTitleLabel.Text = $"{profile.Name}: астрокод найден";
-        LoadingSubtitleLabel.Text = $"Собираем {category switch { GlassesCategory.Sun => "солнцезащитные очки", _ => "оправы для зрения" }}";
-        LoadingStatusLabel.Text = $"{AudienceText(audience)} позиции из каталога в наличии";
+        LoadingSubtitleLabel.Text = $"{profile.Name} — настраиваем подборку";
     }
 
     protected override void OnAppearing()
@@ -41,43 +40,110 @@ public partial class ZodiacLoadingPage : ContentPage
         }
 
         _started = true;
-        _ = LoadRecommendationsAsync();
+        _loadCts = new CancellationTokenSource();
+        _ = LoadRecommendationsAsync(_loadCts.Token);
     }
 
     protected override void OnDisappearing()
     {
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = null;
         _motionCts?.Cancel();
         _motionCts?.Dispose();
         _motionCts = null;
         base.OnDisappearing();
     }
 
-    private async Task LoadRecommendationsAsync()
+    protected override void OnSizeAllocated(double width, double height)
     {
+        base.OnSizeAllocated(width, height);
+
+        if (width <= 0 || height <= 0)
+        {
+            return;
+        }
+
+        var isTabletPortrait = height > width && width >= 600;
+        var horizontalPadding = isTabletPortrait ? Math.Clamp(width * 0.1d, 54d, 110d) : 24d;
+        RootGrid.Padding = new Thickness(horizontalPadding, 28d, horizontalPadding, 28d);
+        LoadingCard.WidthRequest = Math.Min(width - horizontalPadding * 2d, isTabletPortrait ? 530d : 440d);
+        LoadingCard.Padding = new Thickness(isTabletPortrait ? 38d : 28d, isTabletPortrait ? 42d : 32d);
+        LoadingTitleLabel.FontSize = isTabletPortrait ? 30d : 25d;
+        LoadingSubtitleLabel.FontSize = isTabletPortrait ? 16d : 14d;
+    }
+
+    private async Task LoadRecommendationsAsync(CancellationToken cancellationToken)
+    {
+        using var catalogCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var recommendationsTask = _recommendationService.GetRecommendationsAsync(
+            _profile,
+            _category,
+            _audience,
+            catalogCts.Token);
+
         try
         {
-            var session = await _recommendationService.GetRecommendationsAsync(_profile, _category, _audience);
-            await MainThread.InvokeOnMainThreadAsync(async () =>
-            {
-                await Navigation.PushAsync(new ZodiacResultsPage(session));
-                Navigation.RemovePage(this);
-            });
+            await PlayForecastAsync(cancellationToken);
         }
-        catch
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            await MainThread.InvokeOnMainThreadAsync(async () =>
-            {
-                await DisplayAlert(
-                    "Подборка пока недоступна",
-                    "Не удалось получить позиции из каталога. Проверьте подключение и попробуйте ещё раз.",
-                    "Вернуться");
-                await Navigation.PopAsync();
-            });
+            _ = ObserveResultAsync(recommendationsTask);
+            return;
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            _ = ObserveResultAsync(recommendationsTask);
+            return;
+        }
+
+        ZodiacRecommendationSession session;
+        if (recommendationsTask.IsCompletedSuccessfully)
+        {
+            session = await recommendationsTask;
+        }
+        else
+        {
+            catalogCts.Cancel();
+            session = _recommendationService.CreateFallbackSession(_profile, _category, _audience);
+            _ = ObserveResultAsync(recommendationsTask);
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        await Navigation.PushAsync(new ZodiacResultsPage(session));
+        Navigation.RemovePage(this);
+    }
+
+    private async Task PlayForecastAsync(CancellationToken cancellationToken)
+    {
+        var stages = new (string Title, string Subtitle, string Step)[]
+        {
+            ("Смотрим прогноз…", $"Читаем энергию знака {_profile.Name}", "1 из 4"),
+            ("Сверяем характер знака…", "Ищем настроение твоего образа", "2 из 4"),
+            ("Подбираем оправы…", "Отбираем только четыре позиции", "3 из 4"),
+            ("Готовим подборку…", "Почти готово", "4 из 4")
+        };
+
+        for (var index = 0; index < stages.Length; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var stage = stages[index];
+            LoadingTitleLabel.Text = stage.Title;
+            LoadingSubtitleLabel.Text = stage.Subtitle;
+            LoadingStatusLabel.Text = stage.Step;
+            await LoadingProgress.ProgressTo((index + 1d) / stages.Length, 1250u, Easing.Linear);
         }
     }
 
     private void StartMotion()
     {
+        _motionCts?.Cancel();
+        _motionCts?.Dispose();
         _motionCts = new CancellationTokenSource();
         _ = AnimateAsync(_motionCts.Token);
     }
@@ -100,7 +166,14 @@ public partial class ZodiacLoadingPage : ContentPage
         }
     }
 
-    private static string AudienceText(AudiencePreference audience) => audience == AudiencePreference.Women
-        ? "Женские"
-        : "Мужские";
+    private static async Task ObserveResultAsync(Task<ZodiacRecommendationSession> task)
+    {
+        try
+        {
+            await task;
+        }
+        catch
+        {
+        }
+    }
 }

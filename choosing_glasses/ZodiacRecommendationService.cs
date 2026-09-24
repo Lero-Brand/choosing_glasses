@@ -2,7 +2,7 @@ namespace choosing_glasses;
 
 public sealed class ZodiacRecommendationService
 {
-    private const int RecommendationLimit = 8;
+    private const int RecommendationLimit = 4;
     private readonly MoySkladProductService _productService = new();
 
     public async Task<ZodiacRecommendationSession> GetRecommendationsAsync(
@@ -11,29 +11,82 @@ public sealed class ZodiacRecommendationService
         AudiencePreference audience,
         CancellationToken cancellationToken = default)
     {
-        var products = await _productService.GetFrameProductsAsync(
-            category,
-            profile.PreferredShapes,
-            audience,
-            cancellationToken);
+        try
+        {
+            var products = await _productService.GetFrameProductsAsync(
+                category,
+                profile.PreferredShapes,
+                audience,
+                cancellationToken);
 
-        var recommendations = products
-            .Where(product => product.Stock > 0)
-            .Where(product => !string.IsNullOrWhiteSpace(product.ImageUrl))
-            .Select(product => CreateRecommendation(product, profile))
-            .OrderByDescending(item => item.Score)
-            .ThenBy(item => item.Name)
-            .GroupBy(item => item.Sku, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First())
-            .GroupBy(item => string.IsNullOrWhiteSpace(item.ShapeKey) ? item.Name : item.ShapeKey, StringComparer.OrdinalIgnoreCase)
-            .SelectMany(group => group.Take(3))
-            .OrderByDescending(item => item.Score)
-            .ThenBy(item => item.Name)
+            var recommendations = products
+                .Where(product => product.Stock > 0)
+                .Select(product => CreateRecommendation(product, profile))
+                .OrderByDescending(item => item.Score)
+                .ThenBy(item => item.Name)
+                .GroupBy(item => item.Sku, StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.First())
+                .Take(RecommendationLimit)
+                .ToArray();
+
+            return CreateSession(profile, category, audience, recommendations);
+        }
+        catch
+        {
+            return CreateFallbackSession(profile, category, audience);
+        }
+    }
+
+    public ZodiacRecommendationSession CreateFallbackSession(
+        ZodiacProfile profile,
+        GlassesCategory category,
+        AudiencePreference audience) =>
+        CreateSession(profile, category, audience, []);
+
+    private static ZodiacRecommendationSession CreateSession(
+        ZodiacProfile profile,
+        GlassesCategory category,
+        AudiencePreference audience,
+        IReadOnlyCollection<FrameRecommendation> recommendations)
+    {
+        var completeSelection = recommendations
+            .Concat(CreateFallbackRecommendations(profile, category)
+                .Where(fallback => recommendations.All(item => !string.Equals(item.Sku, fallback.Sku, StringComparison.OrdinalIgnoreCase))))
             .Take(RecommendationLimit)
             .Select((item, index) => item with { IsBest = index == 0 })
             .ToArray();
 
-        return new ZodiacRecommendationSession(profile, category, audience, recommendations);
+        return new ZodiacRecommendationSession(profile, category, audience, completeSelection);
+    }
+
+    private static IReadOnlyList<FrameRecommendation> CreateFallbackRecommendations(
+        ZodiacProfile profile,
+        GlassesCategory category)
+    {
+        var shapes = profile.PreferredShapes
+            .Concat(["oval", "rectangle", "round", "geometric"])
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(RecommendationLimit)
+            .ToArray();
+        var image = category == GlassesCategory.Sun
+            ? "resource:glasses_sun.svg"
+            : "resource:glasses_optical.svg";
+
+        return shapes
+            .Select((shape, index) => new FrameRecommendation(
+                $"zodiak-{profile.Sign}-{index + 1}",
+                $"Астромодель {index + 1}",
+                shape,
+                ShapeLabel(shape, null),
+                "в стиле знака",
+                "подборка Zodiak",
+                "размер уточняется",
+                image,
+                "Уточнить цену",
+                "Доступность уточняется",
+                94 - index * 4,
+                string.Empty))
+            .ToArray();
     }
 
     private static FrameRecommendation CreateRecommendation(MoySkladProduct product, ZodiacProfile profile)

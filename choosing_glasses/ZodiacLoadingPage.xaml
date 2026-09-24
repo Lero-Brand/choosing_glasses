@@ -28,64 +28,75 @@
                    AbsoluteLayout.LayoutFlags="PositionProportional" />
         </AbsoluteLayout>
 
-        <Border HorizontalOptions="Center"
+        <Border x:Name="LoadingCard"
+                HorizontalOptions="Center"
                 VerticalOptions="Center"
-                WidthRequest="360"
+                WidthRequest="460"
                 Stroke="#5A91C5"
                 StrokeThickness="1"
-                StrokeShape="RoundRectangle 30"
-                Padding="30,34">
+                StrokeShape="RoundRectangle 32"
+                Padding="32,36">
             <Border.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
                     <GradientStop Color="#174B83" Offset="0" />
                     <GradientStop Color="#092B57" Offset="1" />
                 </LinearGradientBrush>
             </Border.Background>
-            <VerticalStackLayout Spacing="16" HorizontalOptions="Center">
-                <Grid WidthRequest="152" HeightRequest="152" HorizontalOptions="Center">
+            <VerticalStackLayout Spacing="17" HorizontalOptions="Center">
+                <Label x:Name="LoadingEyebrowLabel"
+                       Text="ПРОГНОЗ НА СТИЛЬ"
+                       TextColor="#E8C46F"
+                       FontSize="12"
+                       CharacterSpacing="0.18"
+                       FontAttributes="Bold"
+                       HorizontalTextAlignment="Center" />
+
+                <Grid WidthRequest="174" HeightRequest="174" HorizontalOptions="Center">
                     <Border x:Name="LoadingAura"
                             Margin="6"
                             BackgroundColor="#276AAB"
                             StrokeThickness="0"
-                            StrokeShape="RoundRectangle 70"
+                            StrokeShape="RoundRectangle 80"
                             Opacity="0.58" />
                     <Border x:Name="LoadingRing"
-                            Margin="15"
+                            Margin="16"
                             BackgroundColor="#0C315E"
                             Stroke="#FFDA72"
                             StrokeThickness="2"
-                            StrokeShape="RoundRectangle 60">
+                            StrokeShape="RoundRectangle 68">
                         <Label x:Name="SignGlyphLabel"
                                Text="✦"
                                TextColor="#FFDA72"
-                               FontSize="68"
+                               FontSize="78"
                                HorizontalTextAlignment="Center"
                                VerticalTextAlignment="Center" />
                     </Border>
-                    <Label Text="✦" TextColor="#FFF3AA" FontSize="13" TranslationX="120" TranslationY="5" />
+                    <Label Text="✦" TextColor="#FFF3AA" FontSize="14" TranslationX="138" TranslationY="7" />
                 </Grid>
 
                 <Label x:Name="LoadingTitleLabel"
-                       Text="Считываем астрокод"
+                       Text="Смотрим прогноз…"
                        TextColor="White"
-                       FontSize="25"
+                       FontSize="28"
                        FontAttributes="Bold"
                        HorizontalTextAlignment="Center" />
                 <Label x:Name="LoadingSubtitleLabel"
-                       Text="Ищем позиции в каталоге"
+                       Text="Сверяем стиль с твоим знаком"
                        TextColor="#C1D5EC"
-                       FontSize="14"
+                       FontSize="15"
                        HorizontalTextAlignment="Center" />
-                <ActivityIndicator x:Name="LoadingIndicator"
-                                   IsRunning="True"
-                                   Color="#FFDA72"
-                                   WidthRequest="44"
-                                   HeightRequest="44"
-                                   HorizontalOptions="Center" />
+
+                <ProgressBar x:Name="LoadingProgress"
+                             Progress="0"
+                             ProgressColor="#FFDA72"
+                             BackgroundColor="#255486"
+                             HeightRequest="7"
+                             HorizontalOptions="Fill" />
                 <Label x:Name="LoadingStatusLabel"
-                       Text="Звёзды выстраивают подборку…"
+                       Text="1 из 4"
                        TextColor="#E8C46F"
-                       FontSize="12"
+                       FontSize="13"
+                       FontAttributes="Bold"
                        HorizontalTextAlignment="Center" />
             </VerticalStackLayout>
         </Border>

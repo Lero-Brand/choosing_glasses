@@ -5,6 +5,7 @@ namespace choosing_glasses;
 
 public partial class ZodiacResultsPage : ContentPage
 {
+    private const int VisibleRecommendationCount = 4;
     private readonly ZodiacRecommendationSession _session;
     private readonly IReadOnlyList<FrameRecommendation> _recommendations;
     private double _lastWidth;
@@ -14,9 +15,7 @@ public partial class ZodiacResultsPage : ContentPage
     {
         InitializeComponent();
         _session = session;
-        _recommendations = session.Recommendations
-            .Where(item => !string.IsNullOrWhiteSpace(item.ImageUrl))
-            .ToArray();
+        _recommendations = session.Recommendations.Take(VisibleRecommendationCount).ToArray();
         ApplyProfile();
     }
 
@@ -29,20 +28,25 @@ public partial class ZodiacResultsPage : ContentPage
             return;
         }
 
-        var isTabletPortrait = height > width && width >= 700;
+        var isTabletPortrait = height > width && width >= 600;
         var scale = isTabletPortrait
-            ? Math.Clamp(width / 980d, 0.96d, 1.18d)
+            ? Math.Clamp(width / 960d, 0.98d, 1.16d)
             : Math.Clamp(width / 390d, 0.9d, 1.05d);
+        var horizontalPadding = isTabletPortrait
+            ? Math.Clamp(width * 0.06d, 42d, 70d)
+            : 18d;
 
         RootGrid.Padding = new Thickness(
-            isTabletPortrait ? Math.Clamp(width * 0.065d, 46d, 82d) : 18d,
-            25d * scale,
-            isTabletPortrait ? Math.Clamp(width * 0.065d, 46d, 82d) : 18d,
-            25d * scale);
-        RootGrid.RowSpacing = (isTabletPortrait ? 20d : 14d) * scale;
-        HeaderTitleLabel.FontSize = (isTabletPortrait ? 25d : 21d) * scale;
-        ProfileNameLabel.FontSize = (isTabletPortrait ? 23d : 19d) * scale;
-        ProfileStoryLabel.FontSize = (isTabletPortrait ? 13d : 12d) * scale;
+            horizontalPadding,
+            26d * scale,
+            horizontalPadding,
+            28d * scale);
+        RootGrid.RowSpacing = (isTabletPortrait ? 16d : 12d) * scale;
+        HeaderTitleLabel.FontSize = (isTabletPortrait ? 27d : 21d) * scale;
+        ProfileNameLabel.FontSize = (isTabletPortrait ? 22d : 18d) * scale;
+        ProfileMetaLabel.FontSize = (isTabletPortrait ? 13d : 11d) * scale;
+        ResultsGrid.ColumnSpacing = (isTabletPortrait ? 16d : 10d) * scale;
+        ResultsGrid.RowSpacing = (isTabletPortrait ? 16d : 10d) * scale;
 
         RenderResults();
     }
@@ -50,39 +54,38 @@ public partial class ZodiacResultsPage : ContentPage
     private void ApplyProfile()
     {
         var profile = _session.Profile;
-        HeaderTitleLabel.Text = $"{profile.Name} — твой стиль";
+        HeaderTitleLabel.Text = $"{profile.Name} · четыре оправы";
         CountLabel.Text = FormatCount(_recommendations.Count);
         ProfileGlyphLabel.Text = profile.Symbol;
         ProfileGlyphLabel.TextColor = Color.FromArgb(profile.AccentColor);
         ProfileMedallion.Stroke = Color.FromArgb(profile.AccentColor);
         ProfileCard.Stroke = Color.FromArgb(profile.AccentColor);
         ProfileNameLabel.Text = profile.Name;
-        ProfileMetaLabel.Text = $"{profile.Element} · {_session.CategoryTitle}";
-        ProfileStoryLabel.Text = profile.Headline;
+        ProfileMetaLabel.Text = "Прогноз на стиль готов";
         ResultsCaptionLabel.Text = $"{profile.Name.ToUpperInvariant()} РЕКОМЕНДУЕТ";
     }
 
     private void OnResultsSizeChanged(object? sender, EventArgs e)
     {
-        if (ResultsScroll.Width <= 0 || ResultsScroll.Height <= 0)
+        if (ResultsGrid.Width <= 0 || ResultsGrid.Height <= 0)
         {
             return;
         }
 
-        if (Math.Abs(ResultsScroll.Width - _lastWidth) < 1d
-            && Math.Abs(ResultsScroll.Height - _lastHeight) < 1d)
+        if (Math.Abs(ResultsGrid.Width - _lastWidth) < 1d
+            && Math.Abs(ResultsGrid.Height - _lastHeight) < 1d)
         {
             return;
         }
 
-        _lastWidth = ResultsScroll.Width;
-        _lastHeight = ResultsScroll.Height;
+        _lastWidth = ResultsGrid.Width;
+        _lastHeight = ResultsGrid.Height;
         RenderResults();
     }
 
     private void RenderResults()
     {
-        if (ResultsScroll.Width <= 0)
+        if (ResultsGrid.Width <= 0 || ResultsGrid.Height <= 0)
         {
             return;
         }
@@ -91,40 +94,48 @@ public partial class ZodiacResultsPage : ContentPage
         ResultsGrid.ColumnDefinitions.Clear();
         ResultsGrid.RowDefinitions.Clear();
 
-        if (_recommendations.Count == 0)
+        for (var column = 0; column < 2; column++)
         {
             ResultsGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-            ResultsGrid.RowDefinitions.Add(new RowDefinition(260));
-            ResultsGrid.Add(CreateEmptyState(), 0, 0);
+        }
+
+        for (var row = 0; row < 2; row++)
+        {
+            ResultsGrid.RowDefinitions.Add(new RowDefinition(GridLength.Star));
+        }
+
+        if (_recommendations.Count == 0)
+        {
+            var emptyState = CreateEmptyState();
+            ResultsGrid.Add(emptyState, 0, 0);
+            Grid.SetColumnSpan(emptyState, 2);
+            Grid.SetRowSpan(emptyState, 2);
             return;
         }
 
-        var isTabletPortrait = Height > Width && Width >= 700;
-        var columns = ResultsScroll.Width >= 600 ? 2 : 1;
-        var cardHeight = isTabletPortrait ? 246d : columns == 2 ? 210d : 174d;
-        ResultsGrid.ColumnSpacing = isTabletPortrait ? 16d : 12d;
-        ResultsGrid.RowSpacing = isTabletPortrait ? 16d : 12d;
+        var cardHeight = (ResultsGrid.Height - ResultsGrid.RowSpacing) / 2d;
+        var cardWidth = (ResultsGrid.Width - ResultsGrid.ColumnSpacing) / 2d;
+        var isTabletPortrait = Height > Width && Width >= 600;
 
-        for (var column = 0; column < columns; column++)
+        foreach (var item in _recommendations.Select((item, index) => new { item, index }))
         {
-            ResultsGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-        }
-
-        var rows = (int)Math.Ceiling(_recommendations.Count / (double)columns);
-        for (var row = 0; row < rows; row++)
-        {
-            ResultsGrid.RowDefinitions.Add(new RowDefinition(cardHeight));
-        }
-
-        for (var index = 0; index < _recommendations.Count; index++)
-        {
-            ResultsGrid.Add(CreateProductCard(_recommendations[index], cardHeight, isTabletPortrait), index % columns, index / columns);
+            ResultsGrid.Add(
+                CreateProductCard(item.item, cardWidth, cardHeight, isTabletPortrait),
+                item.index % 2,
+                item.index / 2);
         }
     }
 
-    private View CreateProductCard(FrameRecommendation item, double cardHeight, bool isTabletPortrait)
+    private View CreateProductCard(
+        FrameRecommendation item,
+        double cardWidth,
+        double cardHeight,
+        bool isTabletPortrait)
     {
-        var imageSize = Math.Clamp(cardHeight - (isTabletPortrait ? 48d : 40d), 128d, 188d);
+        var imageSize = Math.Clamp(
+            Math.Min(cardHeight - 42d, cardWidth * 0.43d),
+            isTabletPortrait ? 130d : 92d,
+            isTabletPortrait ? 190d : 132d);
         var content = new Grid
         {
             ColumnDefinitions =
@@ -132,10 +143,9 @@ public partial class ZodiacResultsPage : ContentPage
                 new ColumnDefinition(new GridLength(imageSize)),
                 new ColumnDefinition(GridLength.Star)
             },
-            ColumnSpacing = isTabletPortrait ? 15d : 11d,
+            ColumnSpacing = isTabletPortrait ? 14d : 9d,
             RowDefinitions =
             {
-                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star),
@@ -146,22 +156,21 @@ public partial class ZodiacResultsPage : ContentPage
         var image = new Image
         {
             Aspect = Aspect.AspectFit,
-            Source = Uri.TryCreate(item.ImageUrl, UriKind.Absolute, out var uri) ? ImageSource.FromUri(uri) : null
+            Source = CreateImageSource(item.ImageUrl)
         };
         var imageHolder = new Border
         {
             BackgroundColor = Color.FromArgb("#F7F8FB"),
             StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = isTabletPortrait ? 20d : 16d },
+            StrokeShape = new RoundRectangle { CornerRadius = isTabletPortrait ? 20d : 15d },
             HeightRequest = imageSize,
             WidthRequest = imageSize,
             Padding = 5,
+            VerticalOptions = LayoutOptions.Center,
             Content = image
         };
-        content.Add(imageHolder, 0, 0);
-        imageHolder.SetValue(Grid.RowSpanProperty, 5);
 
-        var matchBadge = new Border
+        var badge = new Border
         {
             BackgroundColor = Color.FromArgb("#255C8D"),
             StrokeThickness = 0,
@@ -170,9 +179,9 @@ public partial class ZodiacResultsPage : ContentPage
             HorizontalOptions = LayoutOptions.Start,
             Content = new Label
             {
-                Text = $"АСТРОМЭТЧ {item.Score}%",
+                Text = "ТВОЙ СТИЛЬ",
                 TextColor = Color.FromArgb("#FFE59B"),
-                FontSize = isTabletPortrait ? 10d : 9d,
+                FontSize = isTabletPortrait ? 10d : 8d,
                 FontAttributes = FontAttributes.Bold
             }
         };
@@ -180,55 +189,65 @@ public partial class ZodiacResultsPage : ContentPage
         {
             Text = item.Name,
             TextColor = Colors.White,
-            FontSize = isTabletPortrait ? 17d : 14d,
+            FontSize = isTabletPortrait ? 18d : 13d,
             FontAttributes = FontAttributes.Bold,
             LineBreakMode = LineBreakMode.TailTruncation,
             MaxLines = 2,
             Margin = new Thickness(0, 7, 0, 0)
         };
-        var details = new Label
+        var shape = new Label
         {
-            Text = $"{item.ShapeText} · {item.Color}",
+            Text = item.ShapeText,
             TextColor = Color.FromArgb("#B7D0E7"),
-            FontSize = isTabletPortrait ? 12d : 10d,
+            FontSize = isTabletPortrait ? 13d : 10d,
             LineBreakMode = LineBreakMode.TailTruncation,
-            MaxLines = 2,
             Margin = new Thickness(0, 4, 0, 0)
-        };
-        var note = new Label
-        {
-            Text = item.ReasonSummary,
-            TextColor = Color.FromArgb("#D9E8F6"),
-            FontSize = isTabletPortrait ? 11d : 9d,
-            LineBreakMode = LineBreakMode.TailTruncation,
-            MaxLines = 2,
-            VerticalOptions = LayoutOptions.End,
-            Margin = new Thickness(0, 6, 0, 0)
         };
         var price = new Label
         {
             Text = item.PriceText,
             TextColor = Color.FromArgb("#FFDA72"),
-            FontSize = isTabletPortrait ? 16d : 14d,
+            FontSize = isTabletPortrait ? 17d : 13d,
             FontAttributes = FontAttributes.Bold,
             VerticalOptions = LayoutOptions.End
         };
 
-        content.Add(matchBadge, 1, 0);
+        content.Add(imageHolder, 0, 0);
+        imageHolder.SetValue(Grid.RowSpanProperty, 4);
+        content.Add(badge, 1, 0);
         content.Add(title, 1, 1);
-        content.Add(details, 1, 2);
-        content.Add(note, 1, 3);
-        content.Add(price, 1, 4);
+        content.Add(shape, 1, 2);
+        content.Add(price, 1, 3);
 
         return new Border
         {
             BackgroundColor = Color.FromArgb(item.IsBest ? "#174B83" : "#103864"),
             Stroke = Color.FromArgb(item.IsBest ? _session.Profile.AccentColor : "#3D6E9F"),
             StrokeThickness = item.IsBest ? 2d : 1d,
-            StrokeShape = new RoundRectangle { CornerRadius = isTabletPortrait ? 24d : 20d },
-            Padding = isTabletPortrait ? 17d : 13d,
+            StrokeShape = new RoundRectangle { CornerRadius = isTabletPortrait ? 24d : 18d },
+            Padding = isTabletPortrait ? 17d : 11d,
+            HorizontalOptions = LayoutOptions.Fill,
+            VerticalOptions = LayoutOptions.Fill,
             Content = content
         };
+    }
+
+    private static ImageSource? CreateImageSource(string? imageUrl)
+    {
+        if (string.IsNullOrWhiteSpace(imageUrl))
+        {
+            return ImageSource.FromFile("glasses_sun.svg");
+        }
+
+        const string resourcePrefix = "resource:";
+        if (imageUrl.StartsWith(resourcePrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return ImageSource.FromFile(imageUrl[resourcePrefix.Length..]);
+        }
+
+        return Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri)
+            ? ImageSource.FromUri(uri)
+            : ImageSource.FromFile("glasses_sun.svg");
     }
 
     private static View CreateEmptyState() => new Border
@@ -253,17 +272,10 @@ public partial class ZodiacResultsPage : ContentPage
                 },
                 new Label
                 {
-                    Text = "Подходящих позиций сейчас нет",
+                    Text = "Подборка готовится",
                     TextColor = Colors.White,
                     FontSize = 18,
                     FontAttributes = FontAttributes.Bold,
-                    HorizontalTextAlignment = TextAlignment.Center
-                },
-                new Label
-                {
-                    Text = "Смените тип очков или загляните позже: каталог обновляется по наличию.",
-                    TextColor = Color.FromArgb("#C1D5EC"),
-                    FontSize = 13,
                     HorizontalTextAlignment = TextAlignment.Center
                 }
             }

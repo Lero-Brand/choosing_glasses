@@ -14,49 +14,48 @@
     </ContentPage.Background>
 
     <Grid x:Name="RootGrid"
-          Padding="22,26,22,24"
-          RowDefinitions="Auto,Auto,*"
-          RowSpacing="16">
+          Padding="54,28,54,30"
+          RowDefinitions="Auto,Auto,Auto,*"
+          RowSpacing="15">
         <Grid ColumnDefinitions="Auto,*,Auto" VerticalOptions="Center">
             <Border x:Name="BackButton"
-                    WidthRequest="48"
-                    HeightRequest="48"
+                    WidthRequest="52"
+                    HeightRequest="52"
                     BackgroundColor="#123B6B"
                     Stroke="#5A91C5"
                     StrokeThickness="1"
-                    StrokeShape="RoundRectangle 24"
+                    StrokeShape="RoundRectangle 26"
                     Padding="0">
                 <Border.GestureRecognizers>
                     <TapGestureRecognizer Tapped="OnBackTapped" />
                 </Border.GestureRecognizers>
                 <Label Text="←"
                        TextColor="#FFDA72"
-                       FontSize="27"
+                       FontSize="29"
                        HorizontalTextAlignment="Center"
                        VerticalTextAlignment="Center" />
             </Border>
-            <VerticalStackLayout Grid.Column="1" Margin="13,0" Spacing="0">
-                <Label x:Name="HeaderEyebrowLabel"
-                       Text="ТВОЯ ПОДБОРКА"
+            <VerticalStackLayout Grid.Column="1" Margin="14,0" Spacing="0">
+                <Label Text="ТВОЯ ПОДБОРКА"
                        TextColor="#E8C46F"
-                       FontSize="11"
-                       CharacterSpacing="0.16"
+                       FontSize="12"
+                       CharacterSpacing="0.15"
                        FontAttributes="Bold" />
                 <Label x:Name="HeaderTitleLabel"
-                       Text="Звёзды выбрали"
+                       Text="Четыре оправы"
                        TextColor="White"
-                       FontSize="22"
+                       FontSize="25"
                        FontAttributes="Bold" />
             </VerticalStackLayout>
             <Border Grid.Column="2"
                     BackgroundColor="#E8C46F"
                     StrokeThickness="0"
-                    StrokeShape="RoundRectangle 14"
-                    Padding="10,6">
+                    StrokeShape="RoundRectangle 15"
+                    Padding="11,7">
                 <Label x:Name="CountLabel"
-                       Text="0 позиций"
+                       Text="4 позиции"
                        TextColor="#082C59"
-                       FontSize="11"
+                       FontSize="12"
                        FontAttributes="Bold" />
             </Border>
         </Grid>
@@ -65,27 +64,26 @@
                 Grid.Row="1"
                 Stroke="#5A91C5"
                 StrokeThickness="1"
-                StrokeShape="RoundRectangle 26"
-                Padding="16">
+                StrokeShape="RoundRectangle 24"
+                Padding="14">
             <Border.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
                     <GradientStop Color="#174B83" Offset="0" />
-                    <GradientStop Color="#0B2C5A" Offset="0.68" />
-                    <GradientStop Color="#091E42" Offset="1" />
+                    <GradientStop Color="#0B2C5A" Offset="1" />
                 </LinearGradientBrush>
             </Border.Background>
-            <Grid ColumnDefinitions="80,*,Auto" ColumnSpacing="13">
+            <Grid ColumnDefinitions="70,*,Auto" ColumnSpacing="13">
                 <Border x:Name="ProfileMedallion"
-                        WidthRequest="78"
-                        HeightRequest="78"
+                        WidthRequest="68"
+                        HeightRequest="68"
                         BackgroundColor="#0C315E"
                         Stroke="#FFDA72"
                         StrokeThickness="2"
-                        StrokeShape="RoundRectangle 39">
+                        StrokeShape="RoundRectangle 34">
                     <Label x:Name="ProfileGlyphLabel"
                            Text="♈"
                            TextColor="#FFDA72"
-                           FontSize="42"
+                           FontSize="39"
                            HorizontalTextAlignment="Center"
                            VerticalTextAlignment="Center" />
                 </Border>
@@ -93,19 +91,12 @@
                     <Label x:Name="ProfileNameLabel"
                            Text="Овен"
                            TextColor="White"
-                           FontSize="20"
+                           FontSize="21"
                            FontAttributes="Bold" />
                     <Label x:Name="ProfileMetaLabel"
-                           Text="Огонь · Солнцезащитные очки"
-                           TextColor="#E8C46F"
-                           FontSize="11"
-                           FontAttributes="Bold" />
-                    <Label x:Name="ProfileStoryLabel"
-                           Text="Смелый импульс"
+                           Text="Прогноз на стиль готов"
                            TextColor="#C1D5EC"
-                           FontSize="12"
-                           LineBreakMode="TailTruncation"
-                           MaxLines="2" />
+                           FontSize="13" />
                 </VerticalStackLayout>
                 <Border Grid.Column="2"
                         VerticalOptions="Center"
@@ -113,39 +104,37 @@
                         Stroke="#6B9FD0"
                         StrokeThickness="1"
                         StrokeShape="RoundRectangle 14"
-                        Padding="10,7">
+                        Padding="11,7">
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnChangeSignTapped" />
                     </Border.GestureRecognizers>
                     <Label Text="Сменить"
                            TextColor="White"
-                           FontSize="11"
+                           FontSize="12"
                            FontAttributes="Bold" />
                 </Border>
             </Grid>
         </Border>
 
-        <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="10">
-            <Grid ColumnDefinitions="*,Auto">
-                <Label x:Name="ResultsCaptionLabel"
-                       Text="ПОЗИЦИИ В ТВОЁМ НАСТРОЕНИИ"
-                       TextColor="#E8C46F"
-                       FontSize="11"
-                       CharacterSpacing="0.13"
-                       FontAttributes="Bold" />
-                <Label Grid.Column="1"
-                       Text="в наличии"
-                       TextColor="#A8C8E7"
-                       FontSize="11" />
-            </Grid>
-            <ScrollView x:Name="ResultsScroll"
-                        Grid.Row="1"
-                        SizeChanged="OnResultsSizeChanged">
-                <Grid x:Name="ResultsGrid"
-                      ColumnSpacing="12"
-                      RowSpacing="12"
-                      VerticalOptions="Start" />
-            </ScrollView>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+            <Label x:Name="ResultsCaptionLabel"
+                   Text="ТВОИ ЧЕТЫРЕ ПОЗИЦИИ"
+                   TextColor="#E8C46F"
+                   FontSize="12"
+                   CharacterSpacing="0.13"
+                   FontAttributes="Bold" />
+            <Label Grid.Column="1"
+                   Text="2 × 2"
+                   TextColor="#A8C8E7"
+                   FontSize="12" />
         </Grid>
+
+        <Grid x:Name="ResultsGrid"
+              Grid.Row="3"
+              ColumnSpacing="16"
+              RowSpacing="16"
+              VerticalOptions="Fill"
+              HorizontalOptions="Fill"
+              SizeChanged="OnResultsSizeChanged" />
     </Grid>
 </ContentPage>

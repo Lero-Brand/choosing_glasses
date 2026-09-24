@@ -7,13 +7,16 @@
     <ContentPage.Background>
         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
             <GradientStop Color="#124983" Offset="0" />
-            <GradientStop Color="#082C59" Offset="0.42" />
-            <GradientStop Color="#041B3E" Offset="0.74" />
+            <GradientStop Color="#082C59" Offset="0.48" />
+            <GradientStop Color="#041B3E" Offset="0.76" />
             <GradientStop Color="#03142E" Offset="1" />
         </LinearGradientBrush>
     </ContentPage.Background>
 
-    <Grid>
+    <Grid x:Name="RootGrid"
+          Padding="54,28,54,32"
+          RowDefinitions="Auto,Auto,Auto,*"
+          RowSpacing="16">
         <AbsoluteLayout InputTransparent="True">
             <BoxView AbsoluteLayout.LayoutBounds="0.08,0.09,7,7"
                      AbsoluteLayout.LayoutFlags="PositionProportional"
@@ -21,307 +24,117 @@
             <BoxView AbsoluteLayout.LayoutBounds="0.88,0.16,5,5"
                      AbsoluteLayout.LayoutFlags="PositionProportional"
                      Color="#FFDA72" />
-            <BoxView AbsoluteLayout.LayoutBounds="0.14,0.47,4,4"
+            <BoxView AbsoluteLayout.LayoutBounds="0.14,0.55,4,4"
                      AbsoluteLayout.LayoutFlags="PositionProportional"
                      Color="#CDEFFF" />
-            <BoxView AbsoluteLayout.LayoutBounds="0.91,0.58,7,7"
+            <BoxView AbsoluteLayout.LayoutBounds="0.91,0.76,7,7"
                      AbsoluteLayout.LayoutFlags="PositionProportional"
                      Color="#FFF3AA" />
-            <BoxView AbsoluteLayout.LayoutBounds="0.06,0.82,4,4"
+            <BoxView AbsoluteLayout.LayoutBounds="0.07,0.89,4,4"
                      AbsoluteLayout.LayoutFlags="PositionProportional"
                      Color="#FFDA72" />
-            <BoxView AbsoluteLayout.LayoutBounds="0.79,0.89,5,5"
-                     AbsoluteLayout.LayoutFlags="PositionProportional"
-                     Color="#B6E7FF" />
         </AbsoluteLayout>
 
-        <ScrollView>
-            <Grid x:Name="ContentGrid"
-                  Padding="24,30,24,28"
-                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
-                  RowSpacing="18">
-                <Grid ColumnDefinitions="*,Auto">
-                    <VerticalStackLayout Spacing="2">
-                        <Label x:Name="BrandLabel"
-                               Text="ZODIAK LOOK"
-                               TextColor="#E8C46F"
-                               FontSize="12"
-                               CharacterSpacing="0.22"
-                               FontAttributes="Bold" />
-                        <Label x:Name="BrandSubLabel"
-                               Text="Астрологический подбор очков"
-                               TextColor="#C1D5EC"
-                               FontSize="12" />
-                    </VerticalStackLayout>
-                    <Border Grid.Column="1"
-                            WidthRequest="48"
-                            HeightRequest="48"
-                            Stroke="#FFE59B"
-                            StrokeThickness="1"
-                            StrokeShape="RoundRectangle 24"
-                            BackgroundColor="#183D6E"
-                            Padding="0">
-                        <Label Text="✦"
-                               TextColor="#FFDA72"
-                               FontSize="25"
-                               HorizontalTextAlignment="Center"
-                               VerticalTextAlignment="Center" />
-                    </Border>
-                </Grid>
+        <Grid ColumnDefinitions="*,Auto">
+            <VerticalStackLayout Spacing="1">
+                <Label x:Name="BrandLabel"
+                       Text="ZODIAK LOOK"
+                       TextColor="#E8C46F"
+                       FontSize="15"
+                       CharacterSpacing="0.2"
+                       FontAttributes="Bold" />
+                <Label Text="Подбор оправ по знаку"
+                       TextColor="#BFD5EC"
+                       FontSize="13" />
+            </VerticalStackLayout>
+            <Border Grid.Column="1"
+                    WidthRequest="54"
+                    HeightRequest="54"
+                    BackgroundColor="#153E70"
+                    Stroke="#FFE59B"
+                    StrokeThickness="1"
+                    StrokeShape="RoundRectangle 27"
+                    Padding="0">
+                <Label Text="✦"
+                       TextColor="#FFDA72"
+                       FontSize="28"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="Center" />
+            </Border>
+        </Grid>
 
-                <VerticalStackLayout Grid.Row="1" Spacing="4">
-                    <Label x:Name="EyebrowLabel"
-                           Text="ТВОЙ АСТРОКОД"
+        <VerticalStackLayout Grid.Row="1" Spacing="5">
+            <Label x:Name="HeadlineLabel"
+                   Text="Выбери свой знак"
+                   TextColor="White"
+                   FontSize="38"
+                   FontAttributes="Bold" />
+            <Label x:Name="SubtitleLabel"
+                   Text="За 5 секунд покажем четыре оправы в твоём настроении."
+                   TextColor="#C1D5EC"
+                   FontSize="17"
+                   LineBreakMode="WordWrap" />
+        </VerticalStackLayout>
+
+        <Border Grid.Row="2"
+                x:Name="ForecastCard"
+                BackgroundColor="#103B6B"
+                Stroke="#5A91C5"
+                StrokeThickness="1"
+                StrokeShape="RoundRectangle 22"
+                Padding="16,13">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="13">
+                <Border WidthRequest="48"
+                        HeightRequest="48"
+                        BackgroundColor="#0B2C5A"
+                        Stroke="#FFDA72"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 24">
+                    <Label Text="☾"
+                           TextColor="#FFDA72"
+                           FontSize="28"
+                           HorizontalTextAlignment="Center"
+                           VerticalTextAlignment="Center" />
+                </Border>
+                <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                    <Label Text="ПРОГНОЗ НА СТИЛЬ"
                            TextColor="#E8C46F"
                            FontSize="11"
-                           CharacterSpacing="0.18"
+                           CharacterSpacing="0.14"
                            FontAttributes="Bold" />
-                    <Label x:Name="HeadlineLabel"
+                    <Label Text="Нажми на знак — подборка уже готовится"
                            TextColor="White"
-                           FontSize="31"
-                           FontAttributes="Bold"
-                           LineHeight="1.04">
-                        <Label.FormattedText>
-                            <FormattedString>
-                                <Span Text="Найди оправу,&#10;" />
-                                <Span Text="которая сияет " TextColor="#FFDA72" FontAttributes="Italic" />
-                                <Span Text="твоей энергией" />
-                            </FormattedString>
-                        </Label.FormattedText>
-                    </Label>
-                    <Label x:Name="IntroLabel"
-                           Text="Выбери знак — и мы соберём позиции из каталога в его настроении."
-                           TextColor="#C1D5EC"
                            FontSize="14"
-                           LineHeight="1.25" />
-                </VerticalStackLayout>
-
-                <Border x:Name="ZodiacFocusCard"
-                        Grid.Row="2"
-                        Stroke="#5A91C5"
-                        StrokeThickness="1"
-                        StrokeShape="RoundRectangle 28"
-                        Padding="20">
-                    <Border.Background>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                            <GradientStop Color="#174B83" Offset="0" />
-                            <GradientStop Color="#0B2C5A" Offset="0.68" />
-                            <GradientStop Color="#091E42" Offset="1" />
-                        </LinearGradientBrush>
-                    </Border.Background>
-                    <Grid ColumnDefinitions="132,*,Auto" ColumnSpacing="16">
-                        <Grid WidthRequest="132" HeightRequest="132">
-                            <Border x:Name="AuraBorder"
-                                    Margin="8"
-                                    BackgroundColor="#2C73B5"
-                                    StrokeThickness="0"
-                                    StrokeShape="RoundRectangle 58"
-                                    Opacity="0.48" />
-                            <Border x:Name="OrbitRing"
-                                    Margin="14"
-                                    Stroke="#FFDA72"
-                                    StrokeThickness="2"
-                                    StrokeShape="RoundRectangle 52"
-                                    BackgroundColor="#0E315E">
-                                <Label x:Name="HeroGlyphLabel"
-                                       Text="✦"
-                                       TextColor="#FFDA72"
-                                       FontSize="63"
-                                       HorizontalTextAlignment="Center"
-                                       VerticalTextAlignment="Center" />
-                            </Border>
-                            <Label Text="✦"
-                                   TextColor="#FFF3AA"
-                                   FontSize="15"
-                                   TranslationX="104"
-                                   TranslationY="10" />
-                            <Label Text="✦"
-                                   TextColor="#FFE6A3"
-                                   FontSize="11"
-                                   TranslationX="5"
-                                   TranslationY="98" />
-                        </Grid>
-
-                        <VerticalStackLayout Grid.Column="1"
-                                             Spacing="4"
-                                             VerticalOptions="Center">
-                            <Label x:Name="SelectedNameLabel"
-                                   Text="Выбери свой знак"
-                                   TextColor="White"
-                                   FontSize="22"
-                                   FontAttributes="Bold" />
-                            <Label x:Name="SelectedDatesLabel"
-                                   Text="12 созвездий ждут твоего выбора"
-                                   TextColor="#E8C46F"
-                                   FontSize="12"
-                                   FontAttributes="Bold" />
-                            <Label x:Name="SelectedStoryLabel"
-                                   Text="Каждый знак получает собственную палитру форм и настроение подборки."
-                                   TextColor="#C1D5EC"
-                                   FontSize="13"
-                                   LineBreakMode="WordWrap"
-                                   MaxLines="3" />
-                        </VerticalStackLayout>
-
-                        <Border Grid.Column="2"
-                                VerticalOptions="Start"
-                                BackgroundColor="#1C548E"
-                                StrokeThickness="0"
-                                StrokeShape="RoundRectangle 14"
-                                Padding="10,6">
-                            <Label x:Name="ElementLabel"
-                                   Text="Зодиак"
-                                   TextColor="#DCEEFF"
-                                   FontSize="11"
-                                   FontAttributes="Bold" />
-                        </Border>
-                    </Grid>
-                </Border>
-
-                <VerticalStackLayout Grid.Row="3" Spacing="10">
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                        <Border x:Name="SunCategoryBorder"
-                                Stroke="#FFDA72"
-                                StrokeThickness="2"
-                                StrokeShape="RoundRectangle 18"
-                                BackgroundColor="#1B548D"
-                                Padding="14,11">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Tapped="OnSunCategoryTapped" />
-                            </Border.GestureRecognizers>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
-                                <Label Text="☼" TextColor="#FFDA72" FontSize="23" />
-                                <VerticalStackLayout Grid.Column="1" Spacing="0">
-                                    <Label x:Name="SunCategoryLabel" Text="Солнцезащитные" TextColor="White" FontSize="13" FontAttributes="Bold" />
-                                    <Label x:Name="SunCategorySubLabel" Text="яркий день" TextColor="#C1D5EC" FontSize="10" />
-                                </VerticalStackLayout>
-                            </Grid>
-                        </Border>
-                        <Border x:Name="OpticalCategoryBorder"
-                                Grid.Column="1"
-                                Stroke="#315E90"
-                                StrokeThickness="1"
-                                StrokeShape="RoundRectangle 18"
-                                BackgroundColor="#0C315E"
-                                Padding="14,11">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Tapped="OnOpticalCategoryTapped" />
-                            </Border.GestureRecognizers>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
-                                <Label Text="◎" TextColor="#A8D8FF" FontSize="23" />
-                                <VerticalStackLayout Grid.Column="1" Spacing="0">
-                                    <Label x:Name="OpticalCategoryLabel" Text="Для зрения" TextColor="#DCEEFF" FontSize="13" FontAttributes="Bold" />
-                                    <Label x:Name="OpticalCategorySubLabel" Text="чёткий фокус" TextColor="#94B8DB" FontSize="10" />
-                                </VerticalStackLayout>
-                            </Grid>
-                        </Border>
-                    </Grid>
-
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                        <Border x:Name="WomenAudienceBorder"
-                                Stroke="#FFDA72"
-                                StrokeThickness="2"
-                                StrokeShape="RoundRectangle 18"
-                                BackgroundColor="#1B548D"
-                                Padding="14,10">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Tapped="OnWomenAudienceTapped" />
-                            </Border.GestureRecognizers>
-                            <Label x:Name="WomenAudienceLabel" Text="Женские позиции" TextColor="White" FontSize="13" HorizontalTextAlignment="Center" FontAttributes="Bold" />
-                        </Border>
-                        <Border x:Name="MenAudienceBorder"
-                                Grid.Column="1"
-                                Stroke="#315E90"
-                                StrokeThickness="1"
-                                StrokeShape="RoundRectangle 18"
-                                BackgroundColor="#0C315E"
-                                Padding="14,10">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Tapped="OnMenAudienceTapped" />
-                            </Border.GestureRecognizers>
-                            <Label x:Name="MenAudienceLabel" Text="Мужские позиции" TextColor="#DCEEFF" FontSize="13" HorizontalTextAlignment="Center" FontAttributes="Bold" />
-                        </Border>
-                    </Grid>
-                </VerticalStackLayout>
-
-                <VerticalStackLayout Grid.Row="4" Spacing="10">
-                    <Grid ColumnDefinitions="*,Auto" VerticalOptions="Center">
-                        <Label x:Name="ChooseSignLabel"
-                               Text="ВЫБЕРИ ЗНАК"
-                               TextColor="#E8C46F"
-                               FontSize="12"
-                               CharacterSpacing="0.18"
-                               FontAttributes="Bold" />
-                        <Label Grid.Column="1"
-                               Text="12 созвездий"
-                               TextColor="#92B7DC"
-                               FontSize="12" />
-                    </Grid>
-                    <Grid x:Name="ZodiacGrid" ColumnSpacing="10" RowSpacing="10" />
-                </VerticalStackLayout>
-
-                <Border x:Name="MatchButton"
-                        Grid.Row="5"
-                        IsEnabled="False"
-                        Opacity="0.52"
-                        Stroke="#FFF3AA"
-                        StrokeThickness="1"
-                        StrokeShape="RoundRectangle 22"
-                        Padding="20,16">
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="OnMatchTapped" />
-                    </Border.GestureRecognizers>
-                    <Border.Shadow>
-                        <Shadow Brush="#A87514" Offset="0,7" Radius="0" Opacity="0.82" />
-                    </Border.Shadow>
-                    <Border.Background>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                            <GradientStop Color="#EEB725" Offset="0" />
-                            <GradientStop Color="#FFF3AA" Offset="0.42" />
-                            <GradientStop Color="#FFDF63" Offset="0.76" />
-                            <GradientStop Color="#EDB325" Offset="1" />
-                        </LinearGradientBrush>
-                    </Border.Background>
-                    <Grid ColumnDefinitions="*,Auto">
-                        <VerticalStackLayout Spacing="1">
-                            <Label x:Name="MatchButtonTitle"
-                                   Text="Выбери знак, чтобы начать"
-                                   TextColor="#082C59"
-                                   FontSize="18"
-                                   FontAttributes="Bold" />
-                            <Label x:Name="MatchButtonSubTitle"
-                                   Text="Подборка появится из позиций в наличии"
-                                   TextColor="#35506D"
-                                   FontSize="11" />
-                        </VerticalStackLayout>
-                        <Label Grid.Column="1"
-                               Text="→"
-                               TextColor="#082C59"
-                               FontSize="30"
-                               VerticalTextAlignment="Center" />
-                    </Grid>
-                </Border>
-            </Grid>
-        </ScrollView>
-
-        <Grid x:Name="BusyOverlay"
-              IsVisible="False"
-              BackgroundColor="#D9081E40">
-            <Border HorizontalOptions="Center"
-                    VerticalOptions="Center"
-                    BackgroundColor="#143D70"
-                    Stroke="#FFDA72"
-                    StrokeThickness="1"
-                    StrokeShape="RoundRectangle 24"
-                    Padding="30,24">
-                <VerticalStackLayout Spacing="12" HorizontalOptions="Center">
-                    <ActivityIndicator IsRunning="True" Color="#FFDA72" WidthRequest="42" HeightRequest="42" />
-                    <Label Text="Звёзды готовят подборку…"
-                           TextColor="White"
-                           FontSize="16"
                            FontAttributes="Bold" />
                 </VerticalStackLayout>
-            </Border>
+                <Label Grid.Column="2"
+                       Text="5 сек"
+                       TextColor="#FFDA72"
+                       FontSize="14"
+                       FontAttributes="Bold"
+                       VerticalTextAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="3" RowDefinitions="Auto,*" RowSpacing="11">
+            <Grid ColumnDefinitions="*,Auto">
+                <Label x:Name="ChooseSignLabel"
+                       Text="ЗНАК ЗОДИАКА"
+                       TextColor="#E8C46F"
+                       FontSize="13"
+                       CharacterSpacing="0.16"
+                       FontAttributes="Bold" />
+                <Label Grid.Column="1"
+                       Text="12 знаков"
+                       TextColor="#A8C8E7"
+                       FontSize="13" />
+            </Grid>
+            <Grid x:Name="ZodiacGrid"
+                  Grid.Row="1"
+                  ColumnSpacing="14"
+                  RowSpacing="14"
+                  VerticalOptions="Fill"
+                  HorizontalOptions="Fill" />
         </Grid>
     </Grid>
 </ContentPage>

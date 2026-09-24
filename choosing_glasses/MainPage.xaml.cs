@@ -7,32 +7,13 @@ public partial class MainPage : ContentPage
 {
     private readonly Dictionary<ZodiacSign, Border> _zodiacCards = new();
     private readonly Dictionary<ZodiacSign, Label> _zodiacGlyphs = new();
-    private ZodiacProfile? _selectedProfile;
-    private GlassesCategory _selectedCategory = GlassesCategory.Sun;
-    private AudiencePreference _selectedAudience = AudiencePreference.Women;
     private bool _isNavigating;
     private int _lastColumnCount;
-    private CancellationTokenSource? _motionCts;
 
     public MainPage()
     {
         InitializeComponent();
         BuildZodiacCards();
-        UpdateSelectionState();
-    }
-
-    protected override void OnAppearing()
-    {
-        base.OnAppearing();
-        StartCosmicMotion();
-    }
-
-    protected override void OnDisappearing()
-    {
-        _motionCts?.Cancel();
-        _motionCts?.Dispose();
-        _motionCts = null;
-        base.OnDisappearing();
     }
 
     protected override void OnSizeAllocated(double width, double height)
@@ -44,30 +25,34 @@ public partial class MainPage : ContentPage
             return;
         }
 
-        var isTabletPortrait = height > width && width >= 700;
+        var isTabletPortrait = height > width && width >= 600;
         var scale = isTabletPortrait
-            ? Math.Clamp(width / 980d, 0.96d, 1.18d)
+            ? Math.Clamp(width / 960d, 0.98d, 1.16d)
             : Math.Clamp(width / 390d, 0.9d, 1.05d);
+        var horizontalPadding = isTabletPortrait
+            ? Math.Clamp(width * 0.06d, 42d, 70d)
+            : 20d;
 
-        ContentGrid.Padding = new Thickness(
-            isTabletPortrait ? Math.Clamp(width * 0.065d, 46d, 82d) : 20d,
-            28d * scale,
-            isTabletPortrait ? Math.Clamp(width * 0.065d, 46d, 82d) : 20d,
-            30d * scale);
-        ContentGrid.RowSpacing = (isTabletPortrait ? 22d : 17d) * scale;
-        BrandLabel.FontSize = 12d * scale;
-        BrandSubLabel.FontSize = 12d * scale;
-        EyebrowLabel.FontSize = 11d * scale;
-        HeadlineLabel.FontSize = (isTabletPortrait ? 36d : 30d) * scale;
-        IntroLabel.FontSize = (isTabletPortrait ? 16d : 14d) * scale;
-        ZodiacFocusCard.Padding = (isTabletPortrait ? 24d : 18d) * scale;
-        SelectedNameLabel.FontSize = (isTabletPortrait ? 25d : 21d) * scale;
-        SelectedStoryLabel.FontSize = (isTabletPortrait ? 14d : 13d) * scale;
-        MatchButton.Padding = new Thickness((isTabletPortrait ? 24d : 18d) * scale, (isTabletPortrait ? 18d : 14d) * scale);
-        MatchButtonTitle.FontSize = (isTabletPortrait ? 21d : 17d) * scale;
-        MatchButtonSubTitle.FontSize = (isTabletPortrait ? 12d : 10d) * scale;
+        RootGrid.Padding = new Thickness(
+            horizontalPadding,
+            (isTabletPortrait ? 28d : 22d) * scale,
+            horizontalPadding,
+            (isTabletPortrait ? 30d : 22d) * scale);
+        RootGrid.RowSpacing = (isTabletPortrait ? 18d : 14d) * scale;
+        BrandLabel.FontSize = (isTabletPortrait ? 15d : 13d) * scale;
+        HeadlineLabel.FontSize = (isTabletPortrait ? 40d : 31d) * scale;
+        SubtitleLabel.FontSize = (isTabletPortrait ? 17d : 14d) * scale;
+        ForecastCard.Padding = new Thickness(
+            (isTabletPortrait ? 18d : 14d) * scale,
+            (isTabletPortrait ? 14d : 11d) * scale);
+        ChooseSignLabel.FontSize = (isTabletPortrait ? 13d : 11d) * scale;
 
-        ConfigureZodiacGrid(width, scale);
+        foreach (var glyph in _zodiacGlyphs.Values)
+        {
+            glyph.FontSize = (isTabletPortrait ? 48d : 35d) * scale;
+        }
+
+        ConfigureZodiacGrid(width, height);
     }
 
     private void BuildZodiacCards()
@@ -77,22 +62,24 @@ public partial class MainPage : ContentPage
             var glyph = new Label
             {
                 Text = profile.Symbol,
-                FontSize = 31,
-                TextColor = Color.FromArgb("#D8E9FA"),
+                FontSize = 48,
+                TextColor = Color.FromArgb(profile.AccentColor),
                 HorizontalTextAlignment = TextAlignment.Center,
                 HorizontalOptions = LayoutOptions.Center
             };
 
             var card = new Border
             {
-                BackgroundColor = Color.FromArgb("#0C315E"),
-                Stroke = Color.FromArgb("#315E90"),
+                BackgroundColor = Color.FromArgb("#0D3563"),
+                Stroke = Color.FromArgb("#497CAC"),
                 StrokeThickness = 1,
-                StrokeShape = new RoundRectangle { CornerRadius = 18 },
-                Padding = new Thickness(8, 9),
+                StrokeShape = new RoundRectangle { CornerRadius = 22 },
+                Padding = new Thickness(10),
+                HorizontalOptions = LayoutOptions.Fill,
+                VerticalOptions = LayoutOptions.Fill,
                 Content = new VerticalStackLayout
                 {
-                    Spacing = 1,
+                    Spacing = 2,
                     HorizontalOptions = LayoutOptions.Fill,
                     VerticalOptions = LayoutOptions.Center,
                     Children =
@@ -101,36 +88,29 @@ public partial class MainPage : ContentPage
                         new Label
                         {
                             Text = profile.Name,
-                            FontSize = 11,
+                            FontSize = 16,
                             FontAttributes = FontAttributes.Bold,
-                            TextColor = Color.FromArgb("#F4F8FF"),
+                            TextColor = Colors.White,
                             HorizontalTextAlignment = TextAlignment.Center,
                             LineBreakMode = LineBreakMode.TailTruncation
-                        },
-                        new Label
-                        {
-                            Text = profile.Element,
-                            FontSize = 9,
-                            TextColor = Color.FromArgb("#90B8DF"),
-                            HorizontalTextAlignment = TextAlignment.Center
                         }
                     }
                 }
             };
 
             var tap = new TapGestureRecognizer();
-            tap.Tapped += (_, _) => SelectProfile(profile);
+            tap.Tapped += async (_, _) => await OpenLoadingAsync(profile);
             card.GestureRecognizers.Add(tap);
             _zodiacCards.Add(profile.Sign, card);
             _zodiacGlyphs.Add(profile.Sign, glyph);
         }
 
-        ConfigureZodiacGrid(Width > 0 ? Width : 390, 1d);
+        ConfigureZodiacGrid(Width > 0 ? Width : 960, Height > 0 ? Height : 1560);
     }
 
-    private void ConfigureZodiacGrid(double width, double scale)
+    private void ConfigureZodiacGrid(double width, double height)
     {
-        var columns = width >= 700 ? 4 : 3;
+        var columns = width >= height ? 4 : 3;
         if (_lastColumnCount == columns && ZodiacGrid.Children.Count > 0)
         {
             return;
@@ -146,11 +126,10 @@ public partial class MainPage : ContentPage
             ZodiacGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         }
 
-        var cardHeight = (width >= 700 ? 142d : 112d) * scale;
         var rowCount = (int)Math.Ceiling(ZodiacProfiles.All.Count / (double)columns);
         for (var row = 0; row < rowCount; row++)
         {
-            ZodiacGrid.RowDefinitions.Add(new RowDefinition(cardHeight));
+            ZodiacGrid.RowDefinitions.Add(new RowDefinition(GridLength.Star));
         }
 
         for (var index = 0; index < ZodiacProfiles.All.Count; index++)
@@ -160,145 +139,33 @@ public partial class MainPage : ContentPage
         }
     }
 
-    private void SelectProfile(ZodiacProfile profile)
+    private async Task OpenLoadingAsync(ZodiacProfile profile)
     {
-        _selectedProfile = profile;
-        _ = AnimateCardSelectionAsync(_zodiacCards[profile.Sign]);
-        UpdateSelectionState();
-    }
-
-    private static async Task AnimateCardSelectionAsync(Border card)
-    {
-        await card.ScaleTo(1.035, 110, Easing.CubicOut);
-        await card.ScaleTo(1, 170, Easing.CubicIn);
-    }
-
-    private void OnSunCategoryTapped(object? sender, TappedEventArgs e)
-    {
-        _selectedCategory = GlassesCategory.Sun;
-        UpdateSelectionState();
-    }
-
-    private void OnOpticalCategoryTapped(object? sender, TappedEventArgs e)
-    {
-        _selectedCategory = GlassesCategory.Optical;
-        UpdateSelectionState();
-    }
-
-    private void OnWomenAudienceTapped(object? sender, TappedEventArgs e)
-    {
-        _selectedAudience = AudiencePreference.Women;
-        UpdateSelectionState();
-    }
-
-    private void OnMenAudienceTapped(object? sender, TappedEventArgs e)
-    {
-        _selectedAudience = AudiencePreference.Men;
-        UpdateSelectionState();
-    }
-
-    private async void OnMatchTapped(object? sender, TappedEventArgs e)
-    {
-        if (_selectedProfile is null || _isNavigating)
+        if (_isNavigating)
         {
             return;
         }
 
         _isNavigating = true;
-        BusyOverlay.IsVisible = true;
-        MatchButton.IsEnabled = false;
+        var card = _zodiacCards[profile.Sign];
+        card.Stroke = Color.FromArgb(profile.AccentColor);
+        card.StrokeThickness = 2;
 
         try
         {
-            await Navigation.PushAsync(new ZodiacLoadingPage(_selectedProfile, _selectedCategory, _selectedAudience));
+            await card.ScaleTo(1.04, 100, Easing.CubicOut);
+            await card.ScaleTo(1, 140, Easing.CubicIn);
+            await Navigation.PushAsync(new ZodiacLoadingPage(
+                profile,
+                GlassesCategory.Sun,
+                AudiencePreference.Women));
         }
         finally
         {
-            BusyOverlay.IsVisible = false;
+            card.Scale = 1;
+            card.Stroke = Color.FromArgb("#497CAC");
+            card.StrokeThickness = 1;
             _isNavigating = false;
-            UpdateSelectionState();
-        }
-    }
-
-    private void UpdateSelectionState()
-    {
-        foreach (var profile in ZodiacProfiles.All)
-        {
-            var selected = _selectedProfile?.Sign == profile.Sign;
-            var card = _zodiacCards[profile.Sign];
-            card.BackgroundColor = Color.FromArgb(selected ? "#1C5B96" : "#0C315E");
-            card.Stroke = Color.FromArgb(selected ? "#FFDA72" : "#315E90");
-            card.StrokeThickness = selected ? 2d : 1d;
-            _zodiacGlyphs[profile.Sign].TextColor = Color.FromArgb(selected ? "#FFDA72" : "#D8E9FA");
-        }
-
-        ApplySegment(SunCategoryBorder, SunCategoryLabel, SunCategorySubLabel, _selectedCategory == GlassesCategory.Sun);
-        ApplySegment(OpticalCategoryBorder, OpticalCategoryLabel, OpticalCategorySubLabel, _selectedCategory == GlassesCategory.Optical);
-        ApplySegment(WomenAudienceBorder, WomenAudienceLabel, null, _selectedAudience == AudiencePreference.Women);
-        ApplySegment(MenAudienceBorder, MenAudienceLabel, null, _selectedAudience == AudiencePreference.Men);
-
-        var hasProfile = _selectedProfile is not null;
-        MatchButton.IsEnabled = hasProfile && !_isNavigating;
-        MatchButton.Opacity = hasProfile ? 1 : 0.52;
-        MatchButtonTitle.Text = hasProfile ? "Открыть мою подборку" : "Выбери знак, чтобы начать";
-        MatchButtonSubTitle.Text = hasProfile
-            ? "В подборке только позиции, которые есть в наличии"
-            : "Подборка появится из позиций в наличии";
-
-        if (_selectedProfile is null)
-        {
-            return;
-        }
-
-        var selectedProfile = _selectedProfile;
-        HeroGlyphLabel.Text = selectedProfile.Symbol;
-        HeroGlyphLabel.TextColor = Color.FromArgb(selectedProfile.AccentColor);
-        OrbitRing.Stroke = Color.FromArgb(selectedProfile.AccentColor);
-        AuraBorder.BackgroundColor = Color.FromArgb(selectedProfile.DeepColor);
-        ZodiacFocusCard.Stroke = Color.FromArgb(selectedProfile.AccentColor);
-        SelectedNameLabel.Text = selectedProfile.Name;
-        SelectedDatesLabel.Text = selectedProfile.Dates;
-        SelectedStoryLabel.Text = selectedProfile.StyleNote;
-        ElementLabel.Text = selectedProfile.Element;
-    }
-
-    private static void ApplySegment(Border border, Label title, Label? subtitle, bool isSelected)
-    {
-        border.BackgroundColor = Color.FromArgb(isSelected ? "#1B548D" : "#0C315E");
-        border.Stroke = Color.FromArgb(isSelected ? "#FFDA72" : "#315E90");
-        border.StrokeThickness = isSelected ? 2d : 1d;
-        title.TextColor = Color.FromArgb(isSelected ? "#FFFFFF" : "#DCEEFF");
-
-        if (subtitle is not null)
-        {
-            subtitle.TextColor = Color.FromArgb(isSelected ? "#CDE7FF" : "#94B8DB");
-        }
-    }
-
-    private void StartCosmicMotion()
-    {
-        _motionCts?.Cancel();
-        _motionCts?.Dispose();
-        _motionCts = new CancellationTokenSource();
-        _ = AnimateCosmosAsync(_motionCts.Token);
-    }
-
-    private async Task AnimateCosmosAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            while (!cancellationToken.IsCancellationRequested)
-            {
-                await Task.WhenAll(
-                    OrbitRing.RotateTo(360, 15000, Easing.Linear),
-                    AuraBorder.ScaleTo(1.06, 2100, Easing.SinInOut));
-
-                OrbitRing.Rotation = 0;
-                await AuraBorder.ScaleTo(1, 2100, Easing.SinInOut);
-            }
-        }
-        catch (OperationCanceledException)
-        {
         }
     }
 }
