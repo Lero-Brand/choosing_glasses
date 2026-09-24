@@ -14,7 +14,6 @@ public sealed class MoySkladProductService
     private const string GenericProductsCacheKey = "generic-frame-products";
     private const int ProductsPerShapeLimit = 15;
     private const int MaxParallelProductRequests = 4;
-    private const string ProductsEndpoint = "https://api.moysklad.ru/api/remap/1.2/entity/product";
     private const string AssortmentEndpoint = "https://api.moysklad.ru/api/remap/1.2/entity/assortment";
     private const string LensTypeAttributeFilter = "https://api.moysklad.ru/api/remap/1.2/entity/product/metadata/attributes/6cb34466-3a41-11ed-0a80-0d1d0003f59f";
     private const string FrameShapeAttributeFilter = "https://api.moysklad.ru/api/remap/1.2/entity/product/metadata/attributes/70ef5218-838e-11ed-0a80-0140003a6894";
@@ -172,7 +171,7 @@ public sealed class MoySkladProductService
 
         foreach (var searchTerm in SearchTerms)
         {
-            var requestUri = $"{ProductsEndpoint}?limit=100&search={Uri.EscapeDataString(searchTerm)}&expand=attributes,images";
+            var requestUri = BuildSearchRequestUri(searchTerm);
             using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
             request.Headers.Authorization = CreateBasicAuthHeader(login, password);
             request.Headers.TryAddWithoutValidation("Accept", "application/json;charset=utf-8");
@@ -224,7 +223,7 @@ public sealed class MoySkladProductService
 
         foreach (var searchTerm in SearchTerms)
         {
-            var requestUri = $"{ProductsEndpoint}?limit=100&search={Uri.EscapeDataString(searchTerm)}&expand=attributes,images";
+            var requestUri = BuildSearchRequestUri(searchTerm);
             using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
             request.Headers.TryAddWithoutValidation("Accept", "application/json;charset=utf-8");
@@ -382,7 +381,7 @@ public sealed class MoySkladProductService
 
         return lensFilters.Length == 0
             ? SearchTerms
-                .Select(searchTerm => $"{ProductsEndpoint}?limit={ProductsPerShapeLimit}&search={Uri.EscapeDataString(searchTerm)}&expand=attributes,images")
+                .Select(BuildSearchRequestUri)
                 .ToArray()
             : shapeNames.Length == 0
                 ? [BuildFilteredProductsUri(lensFilters, [], audienceFilters)]
@@ -399,7 +398,6 @@ public sealed class MoySkladProductService
         var filters = new List<string>
         {
             "type=product",
-            "stockMode=positiveOnly",
             $"{HideFromSiteAttributeFilter}=false"
         };
 
@@ -409,7 +407,18 @@ public sealed class MoySkladProductService
 
         var uriBuilder = new UriBuilder(AssortmentEndpoint)
         {
-            Query = $"limit={ProductsPerShapeLimit}&expand=attributes,images&filter={Uri.EscapeDataString(string.Join(';', filters))}"
+            Query = $"limit={ProductsPerShapeLimit}&stockMode=positiveOnly&expand=attributes,images&filter={Uri.EscapeDataString(string.Join(';', filters))}"
+        };
+
+        return uriBuilder.Uri.AbsoluteUri;
+    }
+
+    private static string BuildSearchRequestUri(string searchTerm)
+    {
+        var filter = Uri.EscapeDataString("type=product");
+        var uriBuilder = new UriBuilder(AssortmentEndpoint)
+        {
+            Query = $"limit=100&search={Uri.EscapeDataString(searchTerm)}&stockMode=positiveOnly&expand=attributes,images&filter={filter}"
         };
 
         return uriBuilder.Uri.AbsoluteUri;
