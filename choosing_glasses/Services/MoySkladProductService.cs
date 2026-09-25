@@ -12,8 +12,10 @@ public sealed class MoySkladProductService
     private static readonly TimeSpan NetworkTimeout = TimeSpan.FromSeconds(20);
     private static readonly ConcurrentDictionary<string, CachedProducts> ProductCache = new();
     private const string GenericProductsCacheKey = "generic-frame-products";
+    private const string LegacyProductsCacheKey = "legacy-frame-products";
     private const int ProductsPerShapeLimit = 15;
     private const string AssortmentEndpoint = "https://api.moysklad.ru/api/remap/1.2/entity/assortment";
+    private const string ProductsEndpoint = "https://api.moysklad.ru/api/remap/1.2/entity/product";
     private const string LensTypeAttributeFilter = "https://api.moysklad.ru/api/remap/1.2/entity/product/metadata/attributes/6cb34466-3a41-11ed-0a80-0d1d0003f59f";
     private const string FrameShapeAttributeFilter = "https://api.moysklad.ru/api/remap/1.2/entity/product/metadata/attributes/70ef5218-838e-11ed-0a80-0140003a6894";
     private const string AudienceAttributeFilter = "https://api.moysklad.ru/api/remap/1.2/entity/product/metadata/attributes/e109d106-1332-11ed-0a80-00a300263a3a";
@@ -75,6 +77,7 @@ public sealed class MoySkladProductService
             var result = await LoadFilteredWithGenericFallbackAsync(
                 () => LoadFilteredFrameProductsByTokenAsync(accessToken, category, preferredShapes, audience, cancellationToken),
                 () => LoadFrameProductsByTokenAsync(accessToken, cancellationToken),
+                () => LoadLegacyFrameProductsByTokenAsync(accessToken, cancellationToken),
                 cancellationToken);
             ProductCache[cacheKey] = new CachedProducts(result, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
             return result;
@@ -89,6 +92,7 @@ public sealed class MoySkladProductService
         var loadedResult = await LoadFilteredWithGenericFallbackAsync(
             () => LoadFilteredFrameProductsAsync(login, password, category, preferredShapes, audience, cancellationToken),
             () => LoadFrameProductsAsync(login, password, cancellationToken),
+            () => LoadLegacyFrameProductsAsync(login, password, cancellationToken),
             cancellationToken);
         ProductCache[cacheKey] = new CachedProducts(loadedResult, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
         return loadedResult;
@@ -114,19 +118,41 @@ public sealed class MoySkladProductService
     private static async Task<IReadOnlyList<MoySkladProduct>> LoadFilteredWithGenericFallbackAsync(
         Func<Task<IReadOnlyList<MoySkladProduct>>> loadFilteredAsync,
         Func<Task<IReadOnlyList<MoySkladProduct>>> loadGenericAsync,
+        Func<Task<IReadOnlyList<MoySkladProduct>>> loadLegacyAsync,
         CancellationToken cancellationToken)
     {
         try
         {
             var filteredProducts = await loadFilteredAsync();
-            return filteredProducts.Count > 0
-                ? filteredProducts
-                : await loadGenericAsync();
+            if (filteredProducts.Count > 0)
+            {
+                return filteredProducts;
+            }
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested
                                           && (exception is HttpRequestException or TaskCanceledException))
         {
-            return await loadGenericAsync();
+        }
+
+        return await LoadGenericWithLegacyFallbackAsync(loadGenericAsync, loadLegacyAsync, cancellationToken);
+    }
+
+    private static async Task<IReadOnlyList<MoySkladProduct>> LoadGenericWithLegacyFallbackAsync(
+        Func<Task<IReadOnlyList<MoySkladProduct>>> loadGenericAsync,
+        Func<Task<IReadOnlyList<MoySkladProduct>>> loadLegacyAsync,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var genericProducts = await loadGenericAsync();
+            return genericProducts.Count > 0
+                ? genericProducts
+                : await loadLegacyAsync();
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+                                          && (exception is HttpRequestException or TaskCanceledException))
+        {
+            return await loadLegacyAsync();
         }
     }
 
@@ -149,7 +175,10 @@ public sealed class MoySkladProductService
 
         if (!string.IsNullOrWhiteSpace(accessToken))
         {
-            var result = await LoadFrameProductsByTokenAsync(accessToken, cancellationToken);
+            var result = await LoadGenericWithLegacyFallbackAsync(
+                () => LoadFrameProductsByTokenAsync(accessToken, cancellationToken),
+                () => LoadLegacyFrameProductsByTokenAsync(accessToken, cancellationToken),
+                cancellationToken);
             ProductCache[GenericProductsCacheKey] = new CachedProducts(result, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
             return result;
         }
@@ -160,9 +189,49 @@ public sealed class MoySkladProductService
             password = AppSecrets.MoySkladPassword;
         }
 
-        var loadedResult = await LoadFrameProductsAsync(login, password, cancellationToken);
+        var loadedResult = await LoadGenericWithLegacyFallbackAsync(
+            () => LoadFrameProductsAsync(login, password, cancellationToken),
+            () => LoadLegacyFrameProductsAsync(login, password, cancellationToken),
+            cancellationToken);
         ProductCache[GenericProductsCacheKey] = new CachedProducts(loadedResult, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
         return loadedResult;
+    }
+
+    public async Task<IReadOnlyList<MoySkladProduct>> GetLegacyFrameProductsAsync(CancellationToken cancellationToken = default)
+    {
+        if (ProductCache.TryGetValue(LegacyProductsCacheKey, out var cachedProducts)
+            && cachedProducts.ExpiresAt > DateTimeOffset.UtcNow)
+        {
+            return cachedProducts.Products;
+        }
+
+        var accessToken = Environment.GetEnvironmentVariable("MOYSKLAD_TOKEN");
+        var login = Environment.GetEnvironmentVariable("MOYSKLAD_LOGIN");
+        var password = Environment.GetEnvironmentVariable("MOYSKLAD_PASSWORD");
+
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            accessToken = AppSecrets.MoySkladAccessToken;
+        }
+
+        IReadOnlyList<MoySkladProduct> result;
+        if (!string.IsNullOrWhiteSpace(accessToken))
+        {
+            result = await LoadLegacyFrameProductsByTokenAsync(accessToken, cancellationToken);
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
+            {
+                login = AppSecrets.MoySkladLogin;
+                password = AppSecrets.MoySkladPassword;
+            }
+
+            result = await LoadLegacyFrameProductsAsync(login, password, cancellationToken);
+        }
+
+        ProductCache[LegacyProductsCacheKey] = new CachedProducts(result, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
+        return result;
     }
 
     public async Task<IReadOnlyList<MoySkladProduct>> FindFramesAsync(
@@ -191,13 +260,35 @@ public sealed class MoySkladProductService
         string password,
         CancellationToken cancellationToken)
     {
+        return await LoadProductsBySearchTermsAsync(
+            CreateBasicAuthHeader(login, password),
+            BuildSearchRequestUri,
+            cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<MoySkladProduct>> LoadLegacyFrameProductsAsync(
+        string login,
+        string password,
+        CancellationToken cancellationToken)
+    {
+        return await LoadProductsBySearchTermsAsync(
+            CreateBasicAuthHeader(login, password),
+            BuildLegacySearchRequestUri,
+            cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<MoySkladProduct>> LoadProductsBySearchTermsAsync(
+        AuthenticationHeaderValue authHeader,
+        Func<string, string> buildRequestUri,
+        CancellationToken cancellationToken)
+    {
         var products = new List<MoySkladProduct>();
 
         foreach (var searchTerm in SearchTerms)
         {
-            var requestUri = BuildSearchRequestUri(searchTerm);
+            var requestUri = buildRequestUri(searchTerm);
             using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
-            request.Headers.Authorization = CreateBasicAuthHeader(login, password);
+            request.Headers.Authorization = authHeader;
             request.Headers.TryAddWithoutValidation("Accept", "application/json;charset=utf-8");
             request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
 
@@ -244,31 +335,20 @@ public sealed class MoySkladProductService
         string accessToken,
         CancellationToken cancellationToken)
     {
-        var products = new List<MoySkladProduct>();
+        return await LoadProductsBySearchTermsAsync(
+            new AuthenticationHeaderValue("Bearer", accessToken),
+            BuildSearchRequestUri,
+            cancellationToken);
+    }
 
-        foreach (var searchTerm in SearchTerms)
-        {
-            var requestUri = BuildSearchRequestUri(searchTerm);
-            using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-            request.Headers.TryAddWithoutValidation("Accept", "application/json;charset=utf-8");
-            request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
-
-            using var response = await _httpClient.SendAsync(request, cancellationToken);
-            var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new HttpRequestException(
-                    $"MoySklad {(int)response.StatusCode} {response.ReasonPhrase}: {responseText}");
-            }
-
-            products.AddRange(ParseProducts(responseText));
-        }
-
-        return products
-            .GroupBy(product => product.Id)
-            .Select(group => group.First())
-            .ToArray();
+    private async Task<IReadOnlyList<MoySkladProduct>> LoadLegacyFrameProductsByTokenAsync(
+        string accessToken,
+        CancellationToken cancellationToken)
+    {
+        return await LoadProductsBySearchTermsAsync(
+            new AuthenticationHeaderValue("Bearer", accessToken),
+            BuildLegacySearchRequestUri,
+            cancellationToken);
     }
 
     private async Task<IReadOnlyList<MoySkladProduct>> LoadFilteredFrameProductsByTokenAsync(
@@ -463,6 +543,9 @@ public sealed class MoySkladProductService
         return uriBuilder.Uri.AbsoluteUri;
     }
 
+    private static string BuildLegacySearchRequestUri(string searchTerm) =>
+        $"{ProductsEndpoint}?limit=100&search={Uri.EscapeDataString(searchTerm)}&expand=attributes,images";
+
     private static IReadOnlyList<string> MapAudience(AudiencePreference audience)
     {
         return audience switch
@@ -647,7 +730,7 @@ public sealed class MoySkladProductService
         return null;
     }
 
-    private static decimal ReadStock(JsonElement row)
+    private static decimal? ReadStock(JsonElement row)
     {
         if (row.TryGetProperty("stock", out var stock) && stock.TryGetDecimal(out var stockValue))
         {
@@ -659,7 +742,7 @@ public sealed class MoySkladProductService
             return quantityValue;
         }
 
-        return 0m;
+        return null;
     }
 
     private static int ScoreProduct(MoySkladProduct product, IReadOnlyList<string> preferredFrameShapes)
@@ -720,5 +803,5 @@ public sealed record MoySkladProduct(
     bool IsHiddenFromSite,
     string? ImageUrl,
     decimal? SalePrice,
-    decimal Stock);
+    decimal? Stock);
 
