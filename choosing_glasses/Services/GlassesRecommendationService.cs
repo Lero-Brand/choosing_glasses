@@ -279,6 +279,12 @@ public sealed class GlassesRecommendationService
 
         var items = await RankCatalogAsync(photoBytes, products, category, analysis, audience, cancellationToken);
 
+        if (items.Count == 0)
+        {
+            products = await _moySkladProductService.GetLegacyFrameProductsAsync(cancellationToken);
+            items = await RankCatalogAsync(photoBytes, products, category, analysis, audience, cancellationToken);
+        }
+
         return new RecommendationSessionResult(
             analysis,
             items,
@@ -550,12 +556,13 @@ public sealed class GlassesRecommendationService
     {
         var rankedProducts = products
             .Where(product => MatchesCategory(product, category, audience))
-            .Where(product => product.Stock > 0)
-            .Where(product => !string.IsNullOrWhiteSpace(product.ImageUrl))
+            .Where(product => product.Stock is null or > 0m)
             .Select(product =>
             {
                 var normalizedShape = NormalizeShape(product.FrameShape, product.Name, product.PathName);
-                var stock = Convert.ToInt32(Math.Round(product.Stock, MidpointRounding.AwayFromZero));
+                var stock = product.Stock is decimal stockValue
+                    ? Convert.ToInt32(Math.Round(stockValue, MidpointRounding.AwayFromZero))
+                    : (int?)null;
                 var score = 42;
                 var reasons = new List<string>();
 
@@ -1044,8 +1051,9 @@ public sealed class GlassesRecommendationService
 
     public static string FormatPrice(decimal price) => $"{price:N0} ₽";
 
-    public static string StockLabel(int stock) => stock switch
+    public static string StockLabel(int? stock) => stock switch
     {
+        null => "Остаток уточняется",
         <= 0 => "Уточнить остаток",
         <= 2 => $"Остаток {stock}",
         _ => $"В наличии {stock}"

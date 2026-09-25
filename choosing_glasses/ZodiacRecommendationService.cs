@@ -14,18 +14,15 @@ public sealed class ZodiacRecommendationService
         try
         {
             var products = await _productService.GetFrameProductsAsync(cancellationToken);
-            var recommendations = products
-                .Where(product => product.Stock > 0 && !product.IsHiddenFromSite)
-                .Select(product => CreateRecommendation(product, profile))
-                .OrderByDescending(item => item.Score)
-                .ThenBy(item => item.Name)
-                .GroupBy(item => item.Sku, StringComparer.OrdinalIgnoreCase)
-                .Select(group => group.First())
-                .Take(RecommendationLimit)
-                .Select((item, index) => item with { IsBest = index == 0 })
-                .ToArray();
+            var recommendations = BuildRecommendations(products, profile);
 
-            var catalogMessage = recommendations.Length == 0
+            if (recommendations.Count == 0)
+            {
+                products = await _productService.GetLegacyFrameProductsAsync(cancellationToken);
+                recommendations = BuildRecommendations(products, profile);
+            }
+
+            var catalogMessage = recommendations.Count == 0
                 ? "Подходящих позиций в наличии пока нет."
                 : null;
             return new ZodiacRecommendationSession(profile, category, audience, recommendations, catalogMessage);
@@ -45,6 +42,23 @@ public sealed class ZodiacRecommendationService
         }
     }
 
+    private static IReadOnlyList<FrameRecommendation> BuildRecommendations(
+        IReadOnlyList<MoySkladProduct> products,
+        ZodiacProfile profile)
+    {
+        return products
+            .Where(product => product.Stock is null or > 0m)
+            .Where(product => !product.IsHiddenFromSite)
+            .Select(product => CreateRecommendation(product, profile))
+            .OrderByDescending(item => item.Score)
+            .ThenBy(item => item.Name)
+            .GroupBy(item => item.Sku, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .Take(RecommendationLimit)
+            .Select((item, index) => item with { IsBest = index == 0 })
+            .ToArray();
+    }
+
     private static FrameRecommendation CreateRecommendation(MoySkladProduct product, ZodiacProfile profile)
     {
         var shapeKey = NormalizeShape(product.FrameShape, product.Name, product.PathName);
@@ -52,8 +66,11 @@ public sealed class ZodiacRecommendationService
             .Select((shape, index) => new { shape, index })
             .FirstOrDefault(item => string.Equals(item.shape, shapeKey, StringComparison.OrdinalIgnoreCase))
             ?.index ?? profile.PreferredShapes.Count;
-        var stockBonus = product.Stock >= 5 ? 4 : product.Stock >= 2 ? 2 : 0;
+        var stockBonus = product.Stock is >= 5m ? 4 : product.Stock is >= 2m ? 2 : 0;
         var score = Math.Clamp(92 - shapeRank * 8 + stockBonus, 58, 96);
+        var stock = product.Stock is decimal stockValue
+            ? Convert.ToInt32(Math.Round(stockValue, MidpointRounding.AwayFromZero))
+            : (int?)null;
 
         return new FrameRecommendation(
             product.Article ?? product.Code ?? product.Id,
@@ -65,7 +82,7 @@ public sealed class ZodiacRecommendationService
             product.Size ?? "Размер не указан",
             product.ImageUrl,
             product.SalePrice is decimal price ? GlassesRecommendationService.FormatPrice(price) : "Цена по запросу",
-            GlassesRecommendationService.StockLabel((int)Math.Round(product.Stock, MidpointRounding.AwayFromZero)),
+            GlassesRecommendationService.StockLabel(stock),
             score,
             profile.StyleNote);
     }
