@@ -3,6 +3,7 @@ namespace choosing_glasses;
 public sealed class ZodiacRecommendationService
 {
     private const int RecommendationLimit = 4;
+    private const int CatalogPoolSize = 100;
     private readonly MoySkladProductService _productService = new();
 
     public async Task<ZodiacRecommendationSession> GetRecommendationsAsync(
@@ -46,28 +47,38 @@ public sealed class ZodiacRecommendationService
         IReadOnlyList<MoySkladProduct> products,
         ZodiacProfile profile)
     {
-        return products
+        var catalog = products
             .Where(product => product.Stock is null or > 0m)
             .Where(product => !product.IsHiddenFromSite)
-            .Select(product => CreateRecommendation(product, profile))
-            .OrderByDescending(item => item.Score)
-            .ThenBy(item => item.Name)
-            .GroupBy(item => item.Sku, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(product => product.Id, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
-            .Take(RecommendationLimit)
+            .OrderBy(product => StableHash(product.Id))
+            .ThenBy(product => product.Id, StringComparer.Ordinal)
+            .Take(CatalogPoolSize)
+            .ToArray();
+
+        if (catalog.Length == 0)
+        {
+            return [];
+        }
+
+        var firstIndex = ((int)profile.Sign * RecommendationLimit) % catalog.Length;
+        return Enumerable.Range(0, Math.Min(RecommendationLimit, catalog.Length))
+            .Select(index => CreateRecommendation(
+                catalog[(firstIndex + index) % catalog.Length],
+                profile,
+                index))
             .Select((item, index) => item with { IsBest = index == 0 })
             .ToArray();
     }
 
-    private static FrameRecommendation CreateRecommendation(MoySkladProduct product, ZodiacProfile profile)
+    private static FrameRecommendation CreateRecommendation(
+        MoySkladProduct product,
+        ZodiacProfile profile,
+        int positionIndex)
     {
         var shapeKey = NormalizeShape(product.FrameShape, product.Name, product.PathName);
-        var shapeRank = profile.PreferredShapes
-            .Select((shape, index) => new { shape, index })
-            .FirstOrDefault(item => string.Equals(item.shape, shapeKey, StringComparison.OrdinalIgnoreCase))
-            ?.index ?? profile.PreferredShapes.Count;
-        var stockBonus = product.Stock is >= 5m ? 4 : product.Stock is >= 2m ? 2 : 0;
-        var score = Math.Clamp(92 - shapeRank * 8 + stockBonus, 58, 96);
+        var score = 96 - positionIndex * 4;
         var stock = product.Stock is decimal stockValue
             ? Convert.ToInt32(Math.Round(stockValue, MidpointRounding.AwayFromZero))
             : (int?)null;
@@ -85,6 +96,20 @@ public sealed class ZodiacRecommendationService
             GlassesRecommendationService.StockLabel(stock),
             score,
             profile.StyleNote);
+    }
+
+    private static uint StableHash(string value)
+    {
+        const uint offsetBasis = 2166136261;
+        const uint prime = 16777619;
+        var hash = offsetBasis;
+
+        foreach (var character in value)
+        {
+            hash = unchecked((hash ^ character) * prime);
+        }
+
+        return hash;
     }
 
     private static string BuildDisplayName(MoySkladProduct product)
