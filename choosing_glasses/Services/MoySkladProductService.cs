@@ -13,7 +13,6 @@ public sealed class MoySkladProductService
     private static readonly ConcurrentDictionary<string, CachedProducts> ProductCache = new();
     private const string GenericProductsCacheKey = "generic-frame-products";
     private const int ProductsPerShapeLimit = 15;
-    private const int MaxParallelProductRequests = 4;
     private const string AssortmentEndpoint = "https://api.moysklad.ru/api/remap/1.2/entity/assortment";
     private const string LensTypeAttributeFilter = "https://api.moysklad.ru/api/remap/1.2/entity/product/metadata/attributes/6cb34466-3a41-11ed-0a80-0d1d0003f59f";
     private const string FrameShapeAttributeFilter = "https://api.moysklad.ru/api/remap/1.2/entity/product/metadata/attributes/70ef5218-838e-11ed-0a80-0140003a6894";
@@ -43,7 +42,7 @@ public sealed class MoySkladProductService
 
     private readonly HttpClient _httpClient = new(new SocketsHttpHandler
     {
-        AutomaticDecompression = DecompressionMethods.GZip
+        AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
     })
     {
         Timeout = NetworkTimeout
@@ -73,7 +72,10 @@ public sealed class MoySkladProductService
 
         if (!string.IsNullOrWhiteSpace(accessToken))
         {
-            var result = await LoadFilteredFrameProductsByTokenAsync(accessToken, category, preferredShapes, audience, cancellationToken);
+            var result = await LoadFilteredWithGenericFallbackAsync(
+                () => LoadFilteredFrameProductsByTokenAsync(accessToken, category, preferredShapes, audience, cancellationToken),
+                () => LoadFrameProductsByTokenAsync(accessToken, cancellationToken),
+                cancellationToken);
             ProductCache[cacheKey] = new CachedProducts(result, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
             return result;
         }
@@ -84,7 +86,10 @@ public sealed class MoySkladProductService
             password = AppSecrets.MoySkladPassword;
         }
 
-        var loadedResult = await LoadFilteredFrameProductsAsync(login, password, category, preferredShapes, audience, cancellationToken);
+        var loadedResult = await LoadFilteredWithGenericFallbackAsync(
+            () => LoadFilteredFrameProductsAsync(login, password, category, preferredShapes, audience, cancellationToken),
+            () => LoadFrameProductsAsync(login, password, cancellationToken),
+            cancellationToken);
         ProductCache[cacheKey] = new CachedProducts(loadedResult, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
         return loadedResult;
     }
@@ -105,6 +110,25 @@ public sealed class MoySkladProductService
     private sealed record CachedProducts(
         IReadOnlyList<MoySkladProduct> Products,
         DateTimeOffset ExpiresAt);
+
+    private static async Task<IReadOnlyList<MoySkladProduct>> LoadFilteredWithGenericFallbackAsync(
+        Func<Task<IReadOnlyList<MoySkladProduct>>> loadFilteredAsync,
+        Func<Task<IReadOnlyList<MoySkladProduct>>> loadGenericAsync,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var filteredProducts = await loadFilteredAsync();
+            return filteredProducts.Count > 0
+                ? filteredProducts
+                : await loadGenericAsync();
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+                                          && (exception is HttpRequestException or TaskCanceledException))
+        {
+            return await loadGenericAsync();
+        }
+    }
 
     public async Task<IReadOnlyList<MoySkladProduct>> GetFrameProductsAsync(CancellationToken cancellationToken = default)
     {
@@ -175,6 +199,7 @@ public sealed class MoySkladProductService
             using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
             request.Headers.Authorization = CreateBasicAuthHeader(login, password);
             request.Headers.TryAddWithoutValidation("Accept", "application/json;charset=utf-8");
+            request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
 
             using var response = await _httpClient.SendAsync(request, cancellationToken);
             var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -227,6 +252,7 @@ public sealed class MoySkladProductService
             using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
             request.Headers.TryAddWithoutValidation("Accept", "application/json;charset=utf-8");
+            request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
 
             using var response = await _httpClient.SendAsync(request, cancellationToken);
             var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -284,36 +310,27 @@ public sealed class MoySkladProductService
         AuthenticationHeaderValue authHeader,
         CancellationToken cancellationToken)
     {
-        using var semaphore = new SemaphoreSlim(MaxParallelProductRequests);
-        var requestTasks = requestUris.Select(async requestUri =>
+        var products = new List<MoySkladProduct>();
+
+        foreach (var requestUri in requestUris)
         {
-            await semaphore.WaitAsync(cancellationToken);
-            try
+            using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
+            request.Headers.Authorization = authHeader;
+            request.Headers.TryAddWithoutValidation("Accept", "application/json;charset=utf-8");
+            request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
+
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
-                request.Headers.Authorization = authHeader;
-                request.Headers.TryAddWithoutValidation("Accept", "application/json;charset=utf-8");
-
-                using var response = await _httpClient.SendAsync(request, cancellationToken);
-                var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
-                if (!response.IsSuccessStatusCode)
-                {
-                    throw new HttpRequestException(
-                        $"MoySklad {(int)response.StatusCode} {response.ReasonPhrase}: {responseText}");
-                }
-
-                return ParseProducts(responseText);
+                throw new HttpRequestException(
+                    $"MoySklad {(int)response.StatusCode} {response.ReasonPhrase}: {responseText}");
             }
-            finally
-            {
-                semaphore.Release();
-            }
-        }).ToArray();
 
-        var productPages = await Task.WhenAll(requestTasks);
+            products.AddRange(ParseProducts(responseText));
+        }
 
-        return productPages
-            .SelectMany(products => products)
+        return products
             .GroupBy(product => product.Id)
             .Select(group => group.First())
             .ToList();
@@ -327,6 +344,7 @@ public sealed class MoySkladProductService
         using var request = new HttpRequestMessage(HttpMethod.Get, dictionaryEndpoint);
         request.Headers.Authorization = authHeader;
         request.Headers.TryAddWithoutValidation("Accept", "application/json;charset=utf-8");
+        request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
 
         using var response = await _httpClient.SendAsync(request, cancellationToken);
         var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -379,31 +397,52 @@ public sealed class MoySkladProductService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        return lensFilters.Length == 0
-            ? SearchTerms
-                .Select(BuildSearchRequestUri)
-                .ToArray()
-            : shapeNames.Length == 0
-                ? [BuildFilteredProductsUri(lensFilters, [], audienceFilters)]
-                : shapeNames
-                    .Select(shapeHref => BuildFilteredProductsUri(lensFilters, [shapeHref], audienceFilters))
-                    .ToArray();
+        // A value list is an OR selection.  Send one request per combination so the
+        // API does not treat several values of the same attribute as a single AND filter.
+        var requestUris = new List<string>();
+        foreach (var lensFilter in lensFilters)
+        {
+            foreach (var audienceFilter in audienceFilters.DefaultIfEmpty<string?>(null))
+            {
+                if (shapeNames.Length == 0)
+                {
+                    requestUris.Add(BuildFilteredProductsUri(lensFilter, null, audienceFilter));
+                    continue;
+                }
+
+                foreach (var shapeFilter in shapeNames)
+                {
+                    requestUris.Add(BuildFilteredProductsUri(lensFilter, shapeFilter, audienceFilter));
+                }
+            }
+        }
+
+        return requestUris.Count == 0
+            ? SearchTerms.Select(BuildSearchRequestUri).ToArray()
+            : requestUris;
     }
 
     private static string BuildFilteredProductsUri(
-        IReadOnlyList<string> lensTypeHrefs,
-        IReadOnlyList<string> frameShapeHrefs,
-        IReadOnlyList<string> audienceHrefs)
+        string lensTypeHref,
+        string? frameShapeHref,
+        string? audienceHref)
     {
         var filters = new List<string>
         {
             "type=product",
-            $"{HideFromSiteAttributeFilter}=false"
+            $"{HideFromSiteAttributeFilter}=false",
+            $"{LensTypeAttributeFilter}={lensTypeHref}"
         };
 
-        filters.AddRange(lensTypeHrefs.Select(href => $"{LensTypeAttributeFilter}={href}"));
-        filters.AddRange(audienceHrefs.Select(href => $"{AudienceAttributeFilter}={href}"));
-        filters.AddRange(frameShapeHrefs.Select(href => $"{FrameShapeAttributeFilter}={href}"));
+        if (!string.IsNullOrWhiteSpace(audienceHref))
+        {
+            filters.Add($"{AudienceAttributeFilter}={audienceHref}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(frameShapeHref))
+        {
+            filters.Add($"{FrameShapeAttributeFilter}={frameShapeHref}");
+        }
 
         var uriBuilder = new UriBuilder(AssortmentEndpoint)
         {

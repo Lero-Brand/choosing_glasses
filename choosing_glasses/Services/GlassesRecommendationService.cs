@@ -281,7 +281,8 @@ public sealed class GlassesRecommendationService
                 audience,
                 cancellationToken);
         }
-        catch (HttpRequestException) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+                                          && (exception is HttpRequestException or TaskCanceledException))
         {
             products = await _moySkladProductService.GetFrameProductsAsync(cancellationToken);
             usedGenericCatalog = true;
