@@ -72,21 +72,30 @@ public sealed class MoySkladProductService
             accessToken = AppSecrets.MoySkladAccessToken;
         }
 
-        if (!string.IsNullOrWhiteSpace(accessToken))
-        {
-            var result = await LoadFilteredWithGenericFallbackAsync(
-                () => LoadFilteredFrameProductsByTokenAsync(accessToken, category, preferredShapes, audience, cancellationToken),
-                () => LoadFrameProductsByTokenAsync(accessToken, cancellationToken),
-                () => LoadLegacyFrameProductsByTokenAsync(accessToken, cancellationToken),
-                cancellationToken);
-            ProductCache[cacheKey] = new CachedProducts(result, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
-            return result;
-        }
-
         if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
         {
             login = AppSecrets.MoySkladLogin;
             password = AppSecrets.MoySkladPassword;
+        }
+
+        if (!string.IsNullOrWhiteSpace(accessToken))
+        {
+            try
+            {
+                var result = await LoadFilteredWithGenericFallbackAsync(
+                    () => LoadFilteredFrameProductsByTokenAsync(accessToken, category, preferredShapes, audience, cancellationToken),
+                    () => LoadFrameProductsByTokenAsync(accessToken, cancellationToken),
+                    () => LoadLegacyFrameProductsByTokenAsync(accessToken, cancellationToken),
+                    cancellationToken);
+                ProductCache[cacheKey] = new CachedProducts(result, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
+                return result;
+            }
+            catch (HttpRequestException exception) when (
+                exception.StatusCode == HttpStatusCode.Unauthorized
+                && HasBasicCredentials(login, password))
+            {
+                // A stale token must not prevent the configured Basic credentials from loading products.
+            }
         }
 
         var loadedResult = await LoadFilteredWithGenericFallbackAsync(
@@ -173,20 +182,29 @@ public sealed class MoySkladProductService
             accessToken = AppSecrets.MoySkladAccessToken;
         }
 
-        if (!string.IsNullOrWhiteSpace(accessToken))
-        {
-            var result = await LoadGenericWithLegacyFallbackAsync(
-                () => LoadFrameProductsByTokenAsync(accessToken, cancellationToken),
-                () => LoadLegacyFrameProductsByTokenAsync(accessToken, cancellationToken),
-                cancellationToken);
-            ProductCache[GenericProductsCacheKey] = new CachedProducts(result, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
-            return result;
-        }
-
         if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
         {
             login = AppSecrets.MoySkladLogin;
             password = AppSecrets.MoySkladPassword;
+        }
+
+        if (!string.IsNullOrWhiteSpace(accessToken))
+        {
+            try
+            {
+                var result = await LoadGenericWithLegacyFallbackAsync(
+                    () => LoadFrameProductsByTokenAsync(accessToken, cancellationToken),
+                    () => LoadLegacyFrameProductsByTokenAsync(accessToken, cancellationToken),
+                    cancellationToken);
+                ProductCache[GenericProductsCacheKey] = new CachedProducts(result, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
+                return result;
+            }
+            catch (HttpRequestException exception) when (
+                exception.StatusCode == HttpStatusCode.Unauthorized
+                && HasBasicCredentials(login, password))
+            {
+                // Retry below with Basic authorization.
+            }
         }
 
         var loadedResult = await LoadGenericWithLegacyFallbackAsync(
@@ -214,19 +232,28 @@ public sealed class MoySkladProductService
             accessToken = AppSecrets.MoySkladAccessToken;
         }
 
+        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
+        {
+            login = AppSecrets.MoySkladLogin;
+            password = AppSecrets.MoySkladPassword;
+        }
+
         IReadOnlyList<MoySkladProduct> result;
         if (!string.IsNullOrWhiteSpace(accessToken))
         {
-            result = await LoadLegacyFrameProductsByTokenAsync(accessToken, cancellationToken);
+            try
+            {
+                result = await LoadLegacyFrameProductsByTokenAsync(accessToken, cancellationToken);
+            }
+            catch (HttpRequestException exception) when (
+                exception.StatusCode == HttpStatusCode.Unauthorized
+                && HasBasicCredentials(login, password))
+            {
+                result = await LoadLegacyFrameProductsAsync(login, password, cancellationToken);
+            }
         }
         else
         {
-            if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
-            {
-                login = AppSecrets.MoySkladLogin;
-                password = AppSecrets.MoySkladPassword;
-            }
-
             result = await LoadLegacyFrameProductsAsync(login, password, cancellationToken);
         }
 
@@ -293,13 +320,12 @@ public sealed class MoySkladProductService
             request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
 
             using var response = await _httpClient.SendAsync(request, cancellationToken);
-            var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                throw new HttpRequestException(
-                    $"MoySklad {(int)response.StatusCode} {response.ReasonPhrase}: {responseText}");
+                throw CreateMoySkladHttpException(response);
             }
 
+            var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
             products.AddRange(ParseProducts(responseText));
         }
 
@@ -400,13 +426,12 @@ public sealed class MoySkladProductService
             request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
 
             using var response = await _httpClient.SendAsync(request, cancellationToken);
-            var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                throw new HttpRequestException(
-                    $"MoySklad {(int)response.StatusCode} {response.ReasonPhrase}: {responseText}");
+                throw CreateMoySkladHttpException(response);
             }
 
+            var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
             products.AddRange(ParseProducts(responseText));
         }
 
@@ -427,13 +452,12 @@ public sealed class MoySkladProductService
         request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
 
         using var response = await _httpClient.SendAsync(request, cancellationToken);
-        var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            throw new HttpRequestException(
-                $"MoySklad {(int)response.StatusCode} {response.ReasonPhrase}: {responseText}");
+            throw CreateMoySkladHttpException(response);
         }
 
+        var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
         using var document = JsonDocument.Parse(responseText);
         if (!document.RootElement.TryGetProperty("rows", out var rows) || rows.ValueKind != JsonValueKind.Array)
         {
@@ -774,6 +798,18 @@ public sealed class MoySkladProductService
     {
         var bytes = Encoding.UTF8.GetBytes($"{login}:{password}");
         return new AuthenticationHeaderValue("Basic", Convert.ToBase64String(bytes));
+    }
+
+    private static bool HasBasicCredentials(string? login, string? password) =>
+        !string.IsNullOrWhiteSpace(login) && !string.IsNullOrWhiteSpace(password);
+
+    private static HttpRequestException CreateMoySkladHttpException(HttpResponseMessage response)
+    {
+        var message = response.StatusCode == HttpStatusCode.Unauthorized
+            ? "МойСклад отклонил авторизацию. Проверьте данные доступа."
+            : $"MoySklad {(int)response.StatusCode} {response.ReasonPhrase}.";
+
+        return new HttpRequestException(message, null, response.StatusCode);
     }
 
     private static string? GetString(JsonElement element, string propertyName)
