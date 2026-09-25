@@ -271,41 +271,13 @@ public sealed class GlassesRecommendationService
 
         var analysis = await AnalyzeFaceAsync(photoBytes, metrics, cancellationToken);
 
-        IReadOnlyList<MoySkladProduct> products;
-        var usedGenericCatalog = false;
-        try
-        {
-            products = await _moySkladProductService.GetFrameProductsAsync(
-                category,
-                analysis.RecommendedShapes,
-                audience,
-                cancellationToken);
-        }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested
-                                          && (exception is HttpRequestException or TaskCanceledException))
-        {
-            products = await _moySkladProductService.GetFrameProductsAsync(cancellationToken);
-            usedGenericCatalog = true;
-        }
-
-        if (products.Count == 0)
-        {
-            products = await _moySkladProductService.GetFrameProductsAsync(cancellationToken);
-            usedGenericCatalog = true;
-        }
+        var products = await _moySkladProductService.GetFrameProductsAsync(
+            category,
+            analysis.RecommendedShapes,
+            audience,
+            cancellationToken);
 
         var items = await RankCatalogAsync(photoBytes, products, category, analysis, audience, cancellationToken);
-        if (items.Count == 0 && !usedGenericCatalog)
-        {
-            products = await _moySkladProductService.GetFrameProductsAsync(cancellationToken);
-            items = await RankCatalogAsync(photoBytes, products, category, analysis, audience, cancellationToken);
-        }
-
-        if (items.Count == 0)
-        {
-            products = await _moySkladProductService.GetLegacyFrameProductsAsync(cancellationToken);
-            items = await RankCatalogAsync(photoBytes, products, category, analysis, audience, cancellationToken);
-        }
 
         return new RecommendationSessionResult(
             analysis,
@@ -578,13 +550,12 @@ public sealed class GlassesRecommendationService
     {
         var rankedProducts = products
             .Where(product => MatchesCategory(product, category, audience))
-            .Where(product => product.Stock is null or > 0m)
+            .Where(product => product.Stock > 0)
+            .Where(product => !string.IsNullOrWhiteSpace(product.ImageUrl))
             .Select(product =>
             {
                 var normalizedShape = NormalizeShape(product.FrameShape, product.Name, product.PathName);
-                var stock = product.Stock is decimal stockValue
-                    ? Convert.ToInt32(Math.Round(stockValue, MidpointRounding.AwayFromZero))
-                    : (int?)null;
+                var stock = Convert.ToInt32(Math.Round(product.Stock, MidpointRounding.AwayFromZero));
                 var score = 42;
                 var reasons = new List<string>();
 
@@ -733,6 +704,12 @@ public sealed class GlassesRecommendationService
             return false;
         }
 
+        if (!string.IsNullOrWhiteSpace(product.FrameShape)
+            && !AllowedFrameShapes.Contains(product.FrameShape))
+        {
+            return false;
+        }
+
         var haystack = string.Join(
             " ",
             product.Name,
@@ -767,10 +744,12 @@ public sealed class GlassesRecommendationService
 
         return category switch
         {
-            GlassesCategory.Sun => isSun
-                                  && (lensType is null || SunLensTypes.Contains(lensType)),
-            GlassesCategory.Optical => isOptical
-                                      && (lensType is null || OpticalLensTypes.Contains(lensType)),
+            GlassesCategory.Sun => lensType is not null
+                                  && SunLensTypes.Contains(lensType)
+                                  && isSun,
+            GlassesCategory.Optical => lensType is not null
+                                      && OpticalLensTypes.Contains(lensType)
+                                      && isOptical,
             _ => true
         };
     }
@@ -1065,9 +1044,8 @@ public sealed class GlassesRecommendationService
 
     public static string FormatPrice(decimal price) => $"{price:N0} ₽";
 
-    public static string StockLabel(int? stock) => stock switch
+    public static string StockLabel(int stock) => stock switch
     {
-        null => "Остаток уточняется",
         <= 0 => "Уточнить остаток",
         <= 2 => $"Остаток {stock}",
         _ => $"В наличии {stock}"
