@@ -13,6 +13,7 @@ public sealed class MoySkladProductService
     private static readonly ConcurrentDictionary<string, CachedProducts> ProductCache = new();
     private const string GenericProductsCacheKey = "generic-frame-products";
     private const string LegacyProductsCacheKey = "legacy-frame-products";
+    private const string CatalogProductsCacheKey = "catalog-products";
     private const int ProductsPerShapeLimit = 15;
     private const string AssortmentEndpoint = "https://api.moysklad.ru/api/remap/1.2/entity/assortment";
     private const string ProductsEndpoint = "https://api.moysklad.ru/api/remap/1.2/entity/product";
@@ -215,6 +216,57 @@ public sealed class MoySkladProductService
         return loadedResult;
     }
 
+    public async Task<IReadOnlyList<MoySkladProduct>> GetCatalogProductsAsync(CancellationToken cancellationToken = default)
+    {
+        if (ProductCache.TryGetValue(CatalogProductsCacheKey, out var cachedProducts)
+            && cachedProducts.ExpiresAt > DateTimeOffset.UtcNow)
+        {
+            return cachedProducts.Products;
+        }
+
+        var accessToken = Environment.GetEnvironmentVariable("MOYSKLAD_TOKEN");
+        var login = Environment.GetEnvironmentVariable("MOYSKLAD_LOGIN");
+        var password = Environment.GetEnvironmentVariable("MOYSKLAD_PASSWORD");
+
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            accessToken = AppSecrets.MoySkladAccessToken;
+        }
+
+        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
+        {
+            login = AppSecrets.MoySkladLogin;
+            password = AppSecrets.MoySkladPassword;
+        }
+
+        if (!string.IsNullOrWhiteSpace(accessToken))
+        {
+            try
+            {
+                var result = await LoadGenericWithLegacyFallbackAsync(
+                    () => LoadCatalogProductsAsync(new AuthenticationHeaderValue("Bearer", accessToken), cancellationToken),
+                    () => LoadLegacyCatalogProductsAsync(new AuthenticationHeaderValue("Bearer", accessToken), cancellationToken),
+                    cancellationToken);
+                ProductCache[CatalogProductsCacheKey] = new CachedProducts(result, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
+                return result;
+            }
+            catch (HttpRequestException exception) when (
+                exception.StatusCode == HttpStatusCode.Unauthorized
+                && HasBasicCredentials(login, password))
+            {
+                // Retry below with Basic authorization.
+            }
+        }
+
+        var authHeader = CreateBasicAuthHeader(login, password);
+        var loadedResult = await LoadGenericWithLegacyFallbackAsync(
+            () => LoadCatalogProductsAsync(authHeader, cancellationToken),
+            () => LoadLegacyCatalogProductsAsync(authHeader, cancellationToken),
+            cancellationToken);
+        ProductCache[CatalogProductsCacheKey] = new CachedProducts(loadedResult, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
+        return loadedResult;
+    }
+
     public async Task<IReadOnlyList<MoySkladProduct>> GetLegacyFrameProductsAsync(CancellationToken cancellationToken = default)
     {
         if (ProductCache.TryGetValue(LegacyProductsCacheKey, out var cachedProducts)
@@ -281,6 +333,16 @@ public sealed class MoySkladProductService
             .Select(item => item.Product)
             .ToArray();
     }
+
+    private async Task<IReadOnlyList<MoySkladProduct>> LoadCatalogProductsAsync(
+        AuthenticationHeaderValue authHeader,
+        CancellationToken cancellationToken) =>
+        await LoadProductsByRequestUrisAsync([BuildCatalogRequestUri()], authHeader, cancellationToken);
+
+    private async Task<IReadOnlyList<MoySkladProduct>> LoadLegacyCatalogProductsAsync(
+        AuthenticationHeaderValue authHeader,
+        CancellationToken cancellationToken) =>
+        await LoadProductsByRequestUrisAsync([BuildLegacyCatalogRequestUri()], authHeader, cancellationToken);
 
     private async Task<IReadOnlyList<MoySkladProduct>> LoadFrameProductsAsync(
         string login,
@@ -567,8 +629,22 @@ public sealed class MoySkladProductService
         return uriBuilder.Uri.AbsoluteUri;
     }
 
+    private static string BuildCatalogRequestUri()
+    {
+        var filter = Uri.EscapeDataString("type=product");
+        var uriBuilder = new UriBuilder(AssortmentEndpoint)
+        {
+            Query = $"limit=100&stockMode=positiveOnly&expand=attributes,images&filter={filter}"
+        };
+
+        return uriBuilder.Uri.AbsoluteUri;
+    }
+
     private static string BuildLegacySearchRequestUri(string searchTerm) =>
         $"{ProductsEndpoint}?limit=100&search={Uri.EscapeDataString(searchTerm)}&expand=attributes,images";
+
+    private static string BuildLegacyCatalogRequestUri() =>
+        $"{ProductsEndpoint}?limit=100&expand=attributes,images";
 
     private static IReadOnlyList<string> MapAudience(AudiencePreference audience)
     {

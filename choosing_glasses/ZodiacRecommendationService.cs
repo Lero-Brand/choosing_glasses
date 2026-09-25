@@ -14,7 +14,7 @@ public sealed class ZodiacRecommendationService
     {
         try
         {
-            var products = await _productService.GetFrameProductsAsync(cancellationToken);
+            var products = await _productService.GetCatalogProductsAsync(cancellationToken);
             var recommendations = BuildRecommendations(products, profile);
 
             if (recommendations.Count == 0)
