@@ -67,17 +67,28 @@ public sealed class MoySkladProductService
             accessToken = AppSecrets.MoySkladAccessToken;
         }
 
-        if (!string.IsNullOrWhiteSpace(accessToken))
-        {
-            var result = await LoadFilteredFrameProductsByTokenAsync(accessToken, category, preferredShapes, audience, cancellationToken);
-            ProductCache[cacheKey] = new CachedProducts(result, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
-            return result;
-        }
-
         if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
         {
             login = AppSecrets.MoySkladLogin;
             password = AppSecrets.MoySkladPassword;
+        }
+
+        if (!string.IsNullOrWhiteSpace(accessToken))
+        {
+            try
+            {
+                var result = await LoadFilteredFrameProductsByTokenAsync(accessToken, category, preferredShapes, audience, cancellationToken);
+                ProductCache[cacheKey] = new CachedProducts(result, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
+                return result;
+            }
+            catch (HttpRequestException exception) when (
+                exception.StatusCode == HttpStatusCode.Unauthorized
+                && HasBasicCredentials(login, password))
+            {
+                var fallbackResult = await LoadFilteredFrameProductsAsync(login!, password!, category, preferredShapes, audience, cancellationToken);
+                ProductCache[cacheKey] = new CachedProducts(fallbackResult, DateTimeOffset.UtcNow.Add(ProductCacheLifetime));
+                return fallbackResult;
+            }
         }
 
         var loadedResult = await LoadFilteredFrameProductsAsync(login, password, category, preferredShapes, audience, cancellationToken);
@@ -113,15 +124,24 @@ public sealed class MoySkladProductService
             accessToken = AppSecrets.MoySkladAccessToken;
         }
 
-        if (!string.IsNullOrWhiteSpace(accessToken))
-        {
-            return await LoadFrameProductsByTokenAsync(accessToken, cancellationToken);
-        }
-
         if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
         {
             login = AppSecrets.MoySkladLogin;
             password = AppSecrets.MoySkladPassword;
+        }
+
+        if (!string.IsNullOrWhiteSpace(accessToken))
+        {
+            try
+            {
+                return await LoadFrameProductsByTokenAsync(accessToken, cancellationToken);
+            }
+            catch (HttpRequestException exception) when (
+                exception.StatusCode == HttpStatusCode.Unauthorized
+                && HasBasicCredentials(login, password))
+            {
+                return await LoadFrameProductsAsync(login!, password!, cancellationToken);
+            }
         }
 
         return await LoadFrameProductsAsync(login, password, cancellationToken);
@@ -164,19 +184,20 @@ public sealed class MoySkladProductService
             request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
 
             using var response = await _httpClient.SendAsync(request, cancellationToken);
-            var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 if (response.StatusCode == HttpStatusCode.UnsupportedMediaType)
                 {
                     throw new HttpRequestException(
-                        "МойСклад отклонил доступ по логину и паролю (HTTP 415). Нужен Bearer-токен JSON API 1.2 в `MOYSKLAD_TOKEN` или `AppSecrets.MoySkladAccessToken`.");
+                        "МойСклад отклонил доступ по логину и паролю (HTTP 415). Нужен Bearer-токен JSON API 1.2.",
+                        null,
+                        response.StatusCode);
                 }
 
-                throw new HttpRequestException(
-                    $"MoySklad {(int)response.StatusCode} {response.ReasonPhrase}: {responseText}");
+                throw CreateMoySkladHttpException(response);
             }
 
+            var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
             products.AddRange(ParseProducts(responseText));
         }
 
@@ -223,13 +244,12 @@ public sealed class MoySkladProductService
             request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
 
             using var response = await _httpClient.SendAsync(request, cancellationToken);
-            var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                throw new HttpRequestException(
-                    $"MoySklad {(int)response.StatusCode} {response.ReasonPhrase}: {responseText}");
+                throw CreateMoySkladHttpException(response);
             }
 
+            var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
             products.AddRange(ParseProducts(responseText));
         }
 
@@ -290,13 +310,12 @@ public sealed class MoySkladProductService
                 request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
 
                 using var response = await _httpClient.SendAsync(request, cancellationToken);
-                var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new HttpRequestException(
-                        $"MoySklad {(int)response.StatusCode} {response.ReasonPhrase}: {responseText}");
+                    throw CreateMoySkladHttpException(response);
                 }
 
+                var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
                 return ParseProducts(responseText);
             }
             finally
@@ -325,13 +344,12 @@ public sealed class MoySkladProductService
         request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
 
         using var response = await _httpClient.SendAsync(request, cancellationToken);
-        var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            throw new HttpRequestException(
-                $"MoySklad {(int)response.StatusCode} {response.ReasonPhrase}: {responseText}");
+            throw CreateMoySkladHttpException(response);
         }
 
+        var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
         using var document = JsonDocument.Parse(responseText);
         if (!document.RootElement.TryGetProperty("rows", out var rows) || rows.ValueKind != JsonValueKind.Array)
         {
@@ -644,6 +662,18 @@ public sealed class MoySkladProductService
         return new AuthenticationHeaderValue("Basic", Convert.ToBase64String(bytes));
     }
 
+    private static bool HasBasicCredentials(string? login, string? password) =>
+        !string.IsNullOrWhiteSpace(login) && !string.IsNullOrWhiteSpace(password);
+
+    private static HttpRequestException CreateMoySkladHttpException(HttpResponseMessage response)
+    {
+        var message = response.StatusCode == HttpStatusCode.Unauthorized
+            ? "МойСклад отклонил авторизацию. Проверьте данные доступа."
+            : $"MoySklad {(int)response.StatusCode} {response.ReasonPhrase}.";
+
+        return new HttpRequestException(message, null, response.StatusCode);
+    }
+
     private static string? GetString(JsonElement element, string propertyName)
     {
         return element.ValueKind == JsonValueKind.Object
@@ -672,4 +702,3 @@ public sealed record MoySkladProduct(
     string? ImageUrl,
     decimal? SalePrice,
     decimal Stock);
-
