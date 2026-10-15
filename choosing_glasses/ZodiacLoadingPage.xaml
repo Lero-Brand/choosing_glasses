@@ -3,82 +3,28 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="choosing_glasses.ZodiacLoadingPage"
              Shell.NavBarIsVisible="False"
-             BackgroundColor="#03142E">
-    <ContentPage.Background>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#124983" Offset="0" />
-            <GradientStop Color="#082C59" Offset="0.5" />
-            <GradientStop Color="#03142E" Offset="1" />
-        </LinearGradientBrush>
-    </ContentPage.Background>
-
+             BackgroundColor="#F7F2EA">
     <Grid x:Name="RootGrid" Padding="28">
-        <AbsoluteLayout InputTransparent="True">
-            <Label Text="✦" TextColor="#FFDA72" FontSize="23"
-                   AbsoluteLayout.LayoutBounds="0.13,0.16,30,30"
-                   AbsoluteLayout.LayoutFlags="PositionProportional" />
-            <Label Text="✦" TextColor="#FFF3AA" FontSize="17"
-                   AbsoluteLayout.LayoutBounds="0.83,0.23,30,30"
-                   AbsoluteLayout.LayoutFlags="PositionProportional" />
-            <Label Text="✦" TextColor="#B6E7FF" FontSize="18"
-                   AbsoluteLayout.LayoutBounds="0.17,0.79,30,30"
-                   AbsoluteLayout.LayoutFlags="PositionProportional" />
-            <Label Text="✦" TextColor="#FFDA72" FontSize="25"
-                   AbsoluteLayout.LayoutBounds="0.88,0.77,30,30"
-                   AbsoluteLayout.LayoutFlags="PositionProportional" />
-        </AbsoluteLayout>
-
         <Border x:Name="LoadingCard"
                 HorizontalOptions="Center"
                 VerticalOptions="Center"
                 WidthRequest="460"
-                Stroke="#5A91C5"
+                BackgroundColor="White"
+                Stroke="#DED3C9"
                 StrokeThickness="1"
                 StrokeShape="RoundRectangle 32"
                 Padding="32,36">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#174B83" Offset="0" />
-                    <GradientStop Color="#092B57" Offset="1" />
-                </LinearGradientBrush>
-            </Border.Background>
             <VerticalStackLayout Spacing="20" HorizontalOptions="Center">
+                <Label Text="L E R O" TextColor="#651F2D" FontSize="13" FontAttributes="Bold" CharacterSpacing="5" HorizontalTextAlignment="Center" />
                 <Grid WidthRequest="174" HeightRequest="174" HorizontalOptions="Center">
-                    <Border x:Name="LoadingAura"
-                            Margin="6"
-                            BackgroundColor="#276AAB"
-                            StrokeThickness="0"
-                            StrokeShape="RoundRectangle 80"
-                            Opacity="0.58" />
-                    <Border x:Name="LoadingRing"
-                            Margin="16"
-                            BackgroundColor="#0C315E"
-                            Stroke="#FFDA72"
-                            StrokeThickness="2"
-                            StrokeShape="RoundRectangle 68">
-                        <Label x:Name="SignGlyphLabel"
-                               Text="✦"
-                               TextColor="#FFDA72"
-                               FontSize="78"
-                               HorizontalTextAlignment="Center"
-                               VerticalTextAlignment="Center" />
+                    <Border x:Name="LoadingAura" Margin="6" BackgroundColor="#E9D8D4" StrokeThickness="0" StrokeShape="RoundRectangle 80" Opacity="0.8" />
+                    <Border x:Name="LoadingRing" Margin="16" BackgroundColor="#F7F2EA" Stroke="#651F2D" StrokeThickness="3" StrokeShape="RoundRectangle 68">
+                        <Label x:Name="SignGlyphLabel" Text="✦" TextColor="#651F2D" FontSize="78" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
                     </Border>
-                    <Label Text="✦" TextColor="#FFF3AA" FontSize="14" TranslationX="138" TranslationY="7" />
                 </Grid>
-
-                <Label x:Name="LoadingTitleLabel"
-                       Text="Смотрим прогноз…"
-                       TextColor="White"
-                       FontSize="28"
-                       FontAttributes="Bold"
-                       HorizontalTextAlignment="Center" />
-
-                <ProgressBar x:Name="LoadingProgress"
-                             Progress="0"
-                             ProgressColor="#FFDA72"
-                             BackgroundColor="#255486"
-                             HeightRequest="7"
-                             HorizontalOptions="Fill" />
+                <Label x:Name="LoadingTitleLabel" Text="Смотрим прогноз…" TextColor="#211B1C" FontSize="28" FontAttributes="Bold" HorizontalTextAlignment="Center" />
+                <Label Text="Если каталог недоступен, покажем локальную демонстрационную подборку." TextColor="#756A6C" FontSize="13" HorizontalTextAlignment="Center" />
+                <ProgressBar x:Name="LoadingProgress" Progress="0" ProgressColor="#651F2D" BackgroundColor="#E8DED7" HeightRequest="7" HorizontalOptions="Fill" />
             </VerticalStackLayout>
         </Border>
     </Grid>

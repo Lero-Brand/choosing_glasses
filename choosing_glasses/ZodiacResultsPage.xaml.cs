@@ -55,6 +55,8 @@ public partial class ZodiacResultsPage : ContentPage
         var profile = _session.Profile;
         HeaderTitleLabel.Text = $"{profile.Symbol} {profile.Name}";
         CountLabel.Text = FormatCount(_recommendations.Count);
+        CatalogMessageLabel.Text = _session.CatalogMessage ?? "Подборка загружена из каталога.";
+        CatalogMessageLabel.IsVisible = true;
     }
 
     private void OnResultsSizeChanged(object? sender, EventArgs e)
@@ -136,7 +138,7 @@ public partial class ZodiacResultsPage : ContentPage
 
         var imageHolder = new Border
         {
-            BackgroundColor = Color.FromArgb("#F7F8FB"),
+            BackgroundColor = Color.FromArgb("#F7F2EA"),
             StrokeThickness = 0,
             StrokeShape = new RoundRectangle { CornerRadius = isTabletPortrait ? 20d : 15d },
             HeightRequest = imageSize,
@@ -152,7 +154,7 @@ public partial class ZodiacResultsPage : ContentPage
         var title = new Label
         {
             Text = item.Name,
-            TextColor = Colors.White,
+            TextColor = LeroUi.Ink,
             FontSize = isTabletPortrait ? 22d : 16d,
             FontAttributes = FontAttributes.Bold,
             LineBreakMode = LineBreakMode.TailTruncation,
@@ -162,7 +164,7 @@ public partial class ZodiacResultsPage : ContentPage
         {
             Margin = new Thickness(0, isTabletPortrait ? 6d : 3d, 0, 0),
             Text = BuildDetails(item),
-            TextColor = Color.FromArgb("#B7D0E7"),
+            TextColor = LeroUi.Muted,
             FontSize = isTabletPortrait ? 15d : 11d,
             LineBreakMode = LineBreakMode.TailTruncation,
             MaxLines = 2
@@ -171,7 +173,7 @@ public partial class ZodiacResultsPage : ContentPage
         {
             Margin = new Thickness(0, isTabletPortrait ? 8d : 5d, 0, 0),
             Text = item.StockText,
-            TextColor = Color.FromArgb("#9ED8B0"),
+            TextColor = LeroUi.Success,
             FontSize = isTabletPortrait ? 14d : 10d,
             FontAttributes = FontAttributes.Bold,
             LineBreakMode = LineBreakMode.TailTruncation
@@ -179,7 +181,7 @@ public partial class ZodiacResultsPage : ContentPage
         var price = new Label
         {
             Text = item.PriceText,
-            TextColor = Color.FromArgb("#FFDA72"),
+            TextColor = LeroUi.Wine,
             FontSize = isTabletPortrait ? 21d : 16d,
             FontAttributes = FontAttributes.Bold,
             VerticalOptions = LayoutOptions.End,
@@ -195,8 +197,8 @@ public partial class ZodiacResultsPage : ContentPage
 
         return new Border
         {
-            BackgroundColor = Color.FromArgb(item.IsBest ? "#174B83" : "#103864"),
-            Stroke = Color.FromArgb(item.IsBest ? _session.Profile.AccentColor : "#3D6E9F"),
+            BackgroundColor = Colors.White,
+            Stroke = item.IsBest ? LeroUi.Wine : LeroUi.Line,
             StrokeThickness = item.IsBest ? 2d : 1d,
             StrokeShape = new RoundRectangle { CornerRadius = isTabletPortrait ? 24d : 18d },
             Padding = isTabletPortrait ? 20d : 12d,
@@ -236,15 +238,15 @@ public partial class ZodiacResultsPage : ContentPage
     {
         return new Border
         {
-            BackgroundColor = Color.FromArgb("#103864"),
-            Stroke = Color.FromArgb("#3D6E9F"),
+            BackgroundColor = Colors.White,
+            Stroke = LeroUi.Line,
             StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 22 },
             Padding = 28,
             Content = new Label
             {
                 Text = _session.CatalogMessage ?? "Подходящих позиций в наличии пока нет.",
-                TextColor = Colors.White,
+                TextColor = LeroUi.Ink,
                 FontSize = Height > Width && Width >= 600 ? 20d : 16d,
                 FontAttributes = FontAttributes.Bold,
                 HorizontalTextAlignment = TextAlignment.Center,

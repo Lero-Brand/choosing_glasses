@@ -3,76 +3,21 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="choosing_glasses.ZodiacResultsPage"
              Shell.NavBarIsVisible="False"
-             BackgroundColor="#03142E">
-    <ContentPage.Background>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#124983" Offset="0" />
-            <GradientStop Color="#082C59" Offset="0.44" />
-            <GradientStop Color="#041B3E" Offset="0.75" />
-            <GradientStop Color="#03142E" Offset="1" />
-        </LinearGradientBrush>
-    </ContentPage.Background>
-
-    <Grid x:Name="RootGrid"
-          Padding="54,28,54,30"
-          RowDefinitions="Auto,*"
-          RowSpacing="16">
-        <Grid ColumnDefinitions="58,*,Auto"
-              VerticalOptions="Center">
-            <Border x:Name="BackButton"
-                    WidthRequest="52"
-                    HeightRequest="52"
-                    BackgroundColor="#123B6B"
-                    Stroke="#5A91C5"
-                    StrokeThickness="1"
-                    StrokeShape="RoundRectangle 26"
-                    Padding="0"
-                    HorizontalOptions="Start"
-                    VerticalOptions="Center">
-                <Border.GestureRecognizers>
-                    <TapGestureRecognizer Tapped="OnBackTapped" />
-                </Border.GestureRecognizers>
-                <Label Text="‹"
-                       TextColor="#FFDA72"
-                       FontSize="40"
-                       Margin="0,-4,0,0"
-                       HorizontalOptions="Center"
-                       VerticalOptions="Center"
-                       HorizontalTextAlignment="Center"
-                       VerticalTextAlignment="Center" />
+             BackgroundColor="#F7F2EA">
+    <Grid x:Name="RootGrid" Padding="54,28,54,30" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+        <Grid ColumnDefinitions="58,*,Auto" VerticalOptions="Center">
+            <Border x:Name="BackButton" WidthRequest="52" HeightRequest="52" BackgroundColor="Transparent" Stroke="#651F2D" StrokeThickness="1" StrokeShape="RoundRectangle 26" Padding="0">
+                <Border.GestureRecognizers><TapGestureRecognizer Tapped="OnBackTapped" /></Border.GestureRecognizers>
+                <Label Text="‹" TextColor="#651F2D" FontSize="40" Margin="0,-4,0,0" HorizontalOptions="Center" VerticalOptions="Center" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
             </Border>
-
-            <Label x:Name="HeaderTitleLabel"
-                   Grid.Column="1"
-                   Margin="14,0"
-                   TextColor="White"
-                   FontSize="25"
-                   FontAttributes="Bold"
-                   VerticalOptions="Center"
-                   VerticalTextAlignment="Center"
-                   LineBreakMode="TailTruncation" />
-
-            <Border Grid.Column="2"
-                    BackgroundColor="#E8C46F"
-                    StrokeThickness="0"
-                    StrokeShape="RoundRectangle 15"
-                    Padding="11,7"
-                    VerticalOptions="Center">
-                <Label x:Name="CountLabel"
-                       Text="4 позиции"
-                       TextColor="#082C59"
-                       FontSize="12"
-                       FontAttributes="Bold" />
+            <Label x:Name="HeaderTitleLabel" Grid.Column="1" Margin="14,0" TextColor="#211B1C" FontSize="25" FontAttributes="Bold" VerticalTextAlignment="Center" LineBreakMode="TailTruncation" />
+            <Border Grid.Column="2" BackgroundColor="#651F2D" StrokeThickness="0" StrokeShape="RoundRectangle 15" Padding="11,7">
+                <Label x:Name="CountLabel" Text="4 позиции" TextColor="White" FontSize="12" FontAttributes="Bold" />
             </Border>
         </Grid>
-
-        <ScrollView x:Name="ResultsScroll"
-                    Grid.Row="1"
-                    SizeChanged="OnResultsSizeChanged">
-            <Grid x:Name="ResultsGrid"
-                  RowSpacing="16"
-                  HorizontalOptions="Fill"
-                  VerticalOptions="Start" />
+        <Label x:Name="CatalogMessageLabel" Grid.Row="1" TextColor="#756A6C" FontSize="12" HorizontalTextAlignment="Center" />
+        <ScrollView x:Name="ResultsScroll" Grid.Row="2" SizeChanged="OnResultsSizeChanged">
+            <Grid x:Name="ResultsGrid" RowSpacing="16" HorizontalOptions="Fill" VerticalOptions="Start" />
         </ScrollView>
     </Grid>
 </ContentPage>

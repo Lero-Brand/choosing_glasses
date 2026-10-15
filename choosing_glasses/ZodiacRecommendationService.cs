@@ -14,7 +14,9 @@ public sealed class ZodiacRecommendationService
     {
         try
         {
-            var products = await _productService.GetCatalogProductsAsync(cancellationToken);
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(4));
+            var products = await _productService.GetCatalogProductsAsync(timeoutCts.Token);
             var recommendations = BuildRecommendations(products, profile);
 
             if (recommendations.Count == 0)
@@ -23,10 +25,9 @@ public sealed class ZodiacRecommendationService
                 recommendations = BuildRecommendations(products, profile);
             }
 
-            var catalogMessage = recommendations.Count == 0
-                ? "Подходящих позиций в наличии пока нет."
-                : null;
-            return new ZodiacRecommendationSession(profile, category, audience, recommendations, catalogMessage);
+            return recommendations.Count == 0
+                ? BuildOfflineSession(profile, category, audience)
+                : new ZodiacRecommendationSession(profile, category, audience, recommendations, null);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -34,13 +35,42 @@ public sealed class ZodiacRecommendationService
         }
         catch
         {
-            return new ZodiacRecommendationSession(
-                profile,
-                category,
-                audience,
-                [],
-                "Позиции пока недоступны. Попробуйте ещё раз.");
+            return BuildOfflineSession(profile, category, audience);
         }
+    }
+
+    private static ZodiacRecommendationSession BuildOfflineSession(
+        ZodiacProfile profile,
+        GlassesCategory category,
+        AudiencePreference audience)
+    {
+        var firstIndex = ((int)profile.Sign * RecommendationLimit) % LeroCatalog.OfflineFrames.Count;
+        var recommendations = Enumerable.Range(0, RecommendationLimit)
+            .Select(index => LeroCatalog.OfflineFrames[(firstIndex + index) % LeroCatalog.OfflineFrames.Count])
+            .Select((frame, index) => new FrameRecommendation(
+                frame.Id,
+                frame.Name,
+                string.Empty,
+                frame.Shape,
+                "Демо",
+                frame.Material,
+                "Размер уточняется",
+                $"resource:{frame.Image}",
+                "Цена по каталогу",
+                "Наличие не проверено",
+                0,
+                profile.StyleNote)
+            {
+                IsBest = index == 0
+            })
+            .ToArray();
+
+        return new ZodiacRecommendationSession(
+            profile,
+            category,
+            audience,
+            recommendations,
+            "Офлайн-демонстрация: цены и наличие не актуализированы.");
     }
 
     private static IReadOnlyList<FrameRecommendation> BuildRecommendations(

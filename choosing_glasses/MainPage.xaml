@@ -3,33 +3,35 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="choosing_glasses.MainPage"
              Shell.NavBarIsVisible="False"
-             BackgroundColor="#03142E">
-    <ContentPage.Background>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#124983" Offset="0" />
-            <GradientStop Color="#082C59" Offset="0.5" />
-            <GradientStop Color="#03142E" Offset="1" />
-        </LinearGradientBrush>
-    </ContentPage.Background>
+             BackgroundColor="#F7F2EA">
+    <Grid x:Name="RootGrid" Padding="28" RowDefinitions="Auto,*,Auto" RowSpacing="18">
+        <Grid x:Name="HeaderGrid" ColumnDefinitions="*,Auto" ColumnSpacing="18">
+            <VerticalStackLayout Spacing="2">
+                <Label Text="L E R O" TextColor="#211B1C" FontSize="28" FontAttributes="Bold" CharacterSpacing="8" />
+                <Label Text="ИГРЫ С ХАРАКТЕРОМ" TextColor="#651F2D" FontSize="11" CharacterSpacing="3" />
+            </VerticalStackLayout>
+            <Border Grid.Column="1" BackgroundColor="White" Stroke="#DED3C9" StrokeShape="RoundRectangle 24" Padding="5">
+                <HorizontalStackLayout Spacing="4">
+                    <Button x:Name="TouchModeButton" Text="Сенсорный" Clicked="OnTouchModeClicked" />
+                    <Button x:Name="AutoModeButton" Text="Автопоказ" Clicked="OnAutoModeClicked" />
+                </HorizontalStackLayout>
+            </Border>
+        </Grid>
 
-    <Grid x:Name="RootGrid"
-          Padding="54,38,54,38"
-          RowDefinitions="Auto,*"
-          RowSpacing="26">
-        <Label x:Name="HeadlineLabel"
-               Text="Выберите свой знак"
-               TextColor="White"
-               FontSize="38"
-               FontAttributes="Bold"
-               HorizontalOptions="Fill"
-               VerticalOptions="Center"
-               HorizontalTextAlignment="Center" />
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout x:Name="ContentStack" Spacing="22">
+                <VerticalStackLayout Spacing="8">
+                    <Label x:Name="HeroTitle" Text="Выберите игру" TextColor="#211B1C" FontSize="42" FontAttributes="Bold" />
+                    <Label x:Name="HeroSubtitle" Text="Четыре коротких сценария с оправами LERO. Режим можно переключить в любой момент." TextColor="#756A6C" FontSize="17" LineHeight="1.2" />
+                </VerticalStackLayout>
+                <Grid x:Name="GamesGrid" ColumnSpacing="16" RowSpacing="16" />
+            </VerticalStackLayout>
+        </ScrollView>
 
-        <Grid x:Name="ZodiacGrid"
-              Grid.Row="1"
-              ColumnSpacing="16"
-              RowSpacing="16"
-              VerticalOptions="Fill"
-              HorizontalOptions="Fill" />
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="14">
+            <Label x:Name="ModeHintLabel" TextColor="#756A6C" FontSize="13" VerticalTextAlignment="Center" />
+            <Button x:Name="AutoStartButton" Grid.Column="1" Text="Запустить цикл" Clicked="OnAutoStartClicked"
+                    BackgroundColor="#651F2D" TextColor="White" CornerRadius="24" HeightRequest="50" Padding="22,0" FontAttributes="Bold" />
+        </Grid>
     </Grid>
 </ContentPage>

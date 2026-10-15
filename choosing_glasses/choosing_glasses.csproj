@@ -10,7 +10,7 @@
 		<SingleProject>true</SingleProject>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
-		<ApplicationTitle>ZODIAK LOOK</ApplicationTitle>
+		<ApplicationTitle>LERO GAMES</ApplicationTitle>
 		<ApplicationId>com.companyname.zodiaklook</ApplicationId>
 		<ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
 		<ApplicationVersion>1</ApplicationVersion>

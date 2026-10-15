@@ -1,256 +1,201 @@
-using Microsoft.Maui.Controls.Shapes;
-using Microsoft.Maui.Graphics;
-
 namespace choosing_glasses;
 
 public partial class MainPage : ContentPage
 {
-    private readonly Dictionary<ZodiacSign, Border> _zodiacCards = new();
-    private readonly Dictionary<ZodiacSign, Label> _zodiacGlyphs = new();
-    private readonly Dictionary<ZodiacSign, Label> _zodiacNames = new();
-    private CancellationTokenSource? _animationCts;
-    private bool _isNavigating;
-    private int _lastColumnCount;
+    private readonly List<GameMenuItem> _games =
+    [
+        new(LeroGameKind.Guess, "01", "Угадай, где очки", "Следите за коробкой и выберите финальную позицию.", "12–15 сек"),
+        new(LeroGameKind.Memory, "02", "Найди пару", "Запомните расположение и откройте одинаковые оправы.", "6–8 карточек"),
+        new(LeroGameKind.Roulette, "03", "Рулетка оправ", "Запустите колесо и узнайте выпавшую линию.", "8 секторов"),
+        new(LeroGameKind.Zodiac, "04", "Знаки зодиака", "Выберите знак и получите стилистическую подборку.", "12 знаков")
+    ];
+
+    private int _lastColumns;
 
     public MainPage()
     {
         InitializeComponent();
-        BuildZodiacCards();
+        BuildCards();
+        ApplyMode();
     }
 
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        StartZodiacAnimations();
-    }
-
-    protected override void OnDisappearing()
-    {
-        StopZodiacAnimations();
-        base.OnDisappearing();
+        ApplyMode();
     }
 
     protected override void OnSizeAllocated(double width, double height)
     {
         base.OnSizeAllocated(width, height);
-
         if (width <= 0 || height <= 0)
         {
             return;
         }
 
-        var isTabletPortrait = height > width && width >= 600;
-        var scale = isTabletPortrait
-            ? Math.Clamp(width / 960d, 0.98d, 1.16d)
-            : Math.Clamp(width / 390d, 0.9d, 1.06d);
-        var horizontalPadding = isTabletPortrait
-            ? Math.Clamp(width * 0.06d, 42d, 70d)
-            : 20d;
-
-        RootGrid.Padding = new Thickness(
-            horizontalPadding,
-            (isTabletPortrait ? 38d : 26d) * scale,
-            horizontalPadding,
-            (isTabletPortrait ? 38d : 26d) * scale);
-        RootGrid.RowSpacing = (isTabletPortrait ? 28d : 18d) * scale;
-        HeadlineLabel.FontSize = (isTabletPortrait ? 38d : 28d) * scale;
-        ZodiacGrid.ColumnSpacing = (isTabletPortrait ? 18d : 12d) * scale;
-        ZodiacGrid.RowSpacing = (isTabletPortrait ? 18d : 12d) * scale;
-
-        foreach (var glyph in _zodiacGlyphs.Values)
-        {
-            glyph.FontSize = (isTabletPortrait ? 68d : 47d) * scale;
-        }
-
-        foreach (var name in _zodiacNames.Values)
-        {
-            name.FontSize = (isTabletPortrait ? 18d : 14d) * scale;
-        }
-
-        ConfigureZodiacGrid(width, height);
+        var landscape = width > height;
+        var wide = width >= 920;
+        var padding = Math.Clamp(width * 0.045, 20, 72);
+        RootGrid.Padding = new Thickness(padding, Math.Clamp(height * 0.035, 20, 48));
+        HeroTitle.FontSize = Math.Clamp(width * (landscape ? 0.043 : 0.082), 31, 56);
+        HeroSubtitle.FontSize = Math.Clamp(width * 0.025, 15, 20);
+        HeaderGrid.ColumnSpacing = wide ? 28 : 14;
+        ConfigureGrid(wide || landscape ? 4 : 2);
     }
 
-    private void BuildZodiacCards()
+    private void BuildCards()
     {
-        foreach (var profile in ZodiacProfiles.All)
+        foreach (var item in _games)
         {
-            var glyph = new Label
+            var content = new Grid
             {
-                Text = profile.Symbol,
-                FontSize = 68,
-                TextColor = Color.FromArgb(profile.AccentColor),
-                HorizontalTextAlignment = TextAlignment.Center,
-                VerticalTextAlignment = TextAlignment.Center,
-                HorizontalOptions = LayoutOptions.Center
-            };
-            var name = new Label
-            {
-                Text = profile.Name,
-                FontSize = 18,
-                FontAttributes = FontAttributes.Bold,
-                TextColor = Colors.White,
-                HorizontalTextAlignment = TextAlignment.Center,
-                LineBreakMode = LineBreakMode.TailTruncation
-            };
-            var card = new Border
-            {
-                BackgroundColor = Color.FromArgb("#0B2E59"),
-                Stroke = Color.FromArgb(profile.AccentColor),
-                StrokeThickness = 2,
-                StrokeShape = new RoundRectangle { CornerRadius = 28 },
-                Shadow = new Shadow
+                RowDefinitions =
                 {
-                    Brush = new SolidColorBrush(Color.FromArgb(profile.AccentColor)),
-                    Opacity = 0.5f,
-                    Radius = 16,
-                    Offset = new Point(0, 4)
+                    new RowDefinition(GridLength.Auto),
+                    new RowDefinition(GridLength.Star),
+                    new RowDefinition(GridLength.Auto)
                 },
-                Padding = new Thickness(10),
-                HorizontalOptions = LayoutOptions.Fill,
-                VerticalOptions = LayoutOptions.Fill,
-                Content = new VerticalStackLayout
-                {
-                    Spacing = 0,
-                    HorizontalOptions = LayoutOptions.Fill,
-                    VerticalOptions = LayoutOptions.Center,
-                    Children =
-                    {
-                        glyph,
-                        name
-                    }
-                }
+                RowSpacing = 12
             };
+            content.Add(new Label
+            {
+                Text = item.Number,
+                TextColor = LeroUi.Wine,
+                FontSize = 13,
+                CharacterSpacing = 3,
+                FontAttributes = FontAttributes.Bold
+            });
+            var titleBlock = new VerticalStackLayout { Spacing = 6 };
+            titleBlock.Add(new Label
+            {
+                Text = item.Title,
+                TextColor = LeroUi.Ink,
+                FontSize = 23,
+                FontAttributes = FontAttributes.Bold,
+                LineBreakMode = LineBreakMode.WordWrap
+            });
+            titleBlock.Add(new Label
+            {
+                Text = item.Description,
+                TextColor = LeroUi.Muted,
+                FontSize = 14,
+                LineHeight = 1.2
+            });
+            content.Add(titleBlock, 0, 1);
+            content.Add(new Label
+            {
+                Text = item.Meta + "   →",
+                TextColor = LeroUi.Wine,
+                FontSize = 13,
+                FontAttributes = FontAttributes.Bold
+            }, 0, 2);
 
-            var tap = new TapGestureRecognizer();
-            tap.Tapped += async (_, _) => await OpenLoadingAsync(profile);
+            var card = LeroUi.Card(content);
+            card.MinimumHeightRequest = 200;
+            var tap = new TapGestureRecognizer { CommandParameter = item.Kind };
+            tap.Tapped += OnGameTapped;
             card.GestureRecognizers.Add(tap);
-            _zodiacCards.Add(profile.Sign, card);
-            _zodiacGlyphs.Add(profile.Sign, glyph);
-            _zodiacNames.Add(profile.Sign, name);
+            GamesGrid.Add(card);
         }
-
-        ConfigureZodiacGrid(Width > 0 ? Width : 960, Height > 0 ? Height : 1560);
     }
 
-    private void ConfigureZodiacGrid(double width, double height)
+    private void ConfigureGrid(int columns)
     {
-        var columns = width >= height ? 4 : 3;
-        if (_lastColumnCount == columns && ZodiacGrid.Children.Count > 0)
+        if (_lastColumns == columns)
         {
             return;
         }
 
-        _lastColumnCount = columns;
-        ZodiacGrid.Children.Clear();
-        ZodiacGrid.ColumnDefinitions.Clear();
-        ZodiacGrid.RowDefinitions.Clear();
-
+        _lastColumns = columns;
+        GamesGrid.ColumnDefinitions.Clear();
+        GamesGrid.RowDefinitions.Clear();
         for (var column = 0; column < columns; column++)
         {
-            ZodiacGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            GamesGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         }
 
-        var rowCount = (int)Math.Ceiling(ZodiacProfiles.All.Count / (double)columns);
-        for (var row = 0; row < rowCount; row++)
+        var rows = (int)Math.Ceiling(_games.Count / (double)columns);
+        for (var row = 0; row < rows; row++)
         {
-            ZodiacGrid.RowDefinitions.Add(new RowDefinition(GridLength.Star));
+            GamesGrid.RowDefinitions.Add(new RowDefinition(new GridLength(1, GridUnitType.Star)));
         }
 
-        for (var index = 0; index < ZodiacProfiles.All.Count; index++)
+        for (var index = 0; index < GamesGrid.Children.Count; index++)
         {
-            var profile = ZodiacProfiles.All[index];
-            ZodiacGrid.Add(_zodiacCards[profile.Sign], index % columns, index / columns);
+            GamesGrid.SetColumn(GamesGrid.Children[index], index % columns);
+            GamesGrid.SetRow(GamesGrid.Children[index], index / columns);
         }
     }
 
-    private void StartZodiacAnimations()
+    private async void OnGameTapped(object? sender, TappedEventArgs e)
     {
-        StopZodiacAnimations();
-        _animationCts = new CancellationTokenSource();
-
-        foreach (var item in ZodiacProfiles.All.Select((profile, index) => new { profile, index }))
-        {
-            _ = PulseCardAsync(
-                _zodiacCards[item.profile.Sign],
-                _zodiacGlyphs[item.profile.Sign],
-                item.index,
-                _animationCts.Token);
-        }
-    }
-
-    private void StopZodiacAnimations()
-    {
-        _animationCts?.Cancel();
-        _animationCts?.Dispose();
-        _animationCts = null;
-
-        foreach (var card in _zodiacCards.Values)
-        {
-            card.Scale = 1;
-            card.Opacity = 1;
-        }
-
-        foreach (var glyph in _zodiacGlyphs.Values)
-        {
-            glyph.Scale = 1;
-        }
-    }
-
-    private static async Task PulseCardAsync(
-        Border card,
-        Label glyph,
-        int index,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(index * 110), cancellationToken);
-
-            while (!cancellationToken.IsCancellationRequested)
-            {
-                await Task.WhenAll(
-                    card.ScaleTo(1.035, 950u, Easing.SinInOut),
-                    card.FadeTo(0.86, 950u, Easing.SinInOut),
-                    glyph.ScaleTo(1.12, 950u, Easing.SinInOut));
-                await Task.WhenAll(
-                    card.ScaleTo(1, 950u, Easing.SinInOut),
-                    card.FadeTo(1, 950u, Easing.SinInOut),
-                    glyph.ScaleTo(1, 950u, Easing.SinInOut));
-                await Task.Delay(360, cancellationToken);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-    }
-
-    private async Task OpenLoadingAsync(ZodiacProfile profile)
-    {
-        if (_isNavigating)
+        if (e.Parameter is not LeroGameKind kind)
         {
             return;
         }
 
-        _isNavigating = true;
-        StopZodiacAnimations();
-        var card = _zodiacCards[profile.Sign];
-        card.StrokeThickness = 3;
+        if (LeroAppSettings.DisplayMode == LeroDisplayMode.Automatic)
+        {
+            await Navigation.PushAsync(new AutoShowPage(kind));
+            return;
+        }
 
-        try
-        {
-            await card.ScaleTo(1.055, 120, Easing.CubicOut);
-            await card.ScaleTo(1, 160, Easing.CubicIn);
-            await Navigation.PushAsync(new ZodiacLoadingPage(
-                profile,
-                GlassesCategory.Sun,
-                AudiencePreference.All));
-        }
-        finally
-        {
-            card.Scale = 1;
-            card.Opacity = 1;
-            card.StrokeThickness = 2;
-            _isNavigating = false;
-        }
+        await Navigation.PushAsync(CreateInteractivePage(kind));
     }
+
+    private static Page CreateInteractivePage(LeroGameKind kind) => kind switch
+    {
+        LeroGameKind.Guess => new GuessGlassesPage(),
+        LeroGameKind.Memory => new MemoryGamePage(),
+        LeroGameKind.Roulette => new RoulettePage(),
+        LeroGameKind.Zodiac => new ZodiacSelectionPage(),
+        _ => new GuessGlassesPage()
+    };
+
+    private void OnTouchModeClicked(object? sender, EventArgs e)
+    {
+        LeroAppSettings.DisplayMode = LeroDisplayMode.Touch;
+        ApplyMode();
+    }
+
+    private void OnAutoModeClicked(object? sender, EventArgs e)
+    {
+        LeroAppSettings.DisplayMode = LeroDisplayMode.Automatic;
+        ApplyMode();
+    }
+
+    private async void OnAutoStartClicked(object? sender, EventArgs e)
+    {
+        LeroAppSettings.DisplayMode = LeroDisplayMode.Automatic;
+        ApplyMode();
+        await Navigation.PushAsync(new AutoShowPage());
+    }
+
+    private void ApplyMode()
+    {
+        var automatic = LeroAppSettings.DisplayMode == LeroDisplayMode.Automatic;
+        StyleModeButton(TouchModeButton, !automatic);
+        StyleModeButton(AutoModeButton, automatic);
+        AutoStartButton.IsVisible = automatic;
+        ModeHintLabel.Text = automatic
+            ? "Цикл идёт без касаний и показывает зрителю паузы и ответы."
+            : "После 60 секунд бездействия приложение вернётся в меню.";
+    }
+
+    private static void StyleModeButton(Button button, bool selected)
+    {
+        button.BackgroundColor = selected ? LeroUi.Wine : Colors.Transparent;
+        button.TextColor = selected ? Colors.White : LeroUi.Muted;
+        button.CornerRadius = 20;
+        button.HeightRequest = 40;
+        button.Padding = new Thickness(14, 0);
+        button.FontSize = 13;
+    }
+
+    private sealed record GameMenuItem(
+        LeroGameKind Kind,
+        string Number,
+        string Title,
+        string Description,
+        string Meta);
 }
