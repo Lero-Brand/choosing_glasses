@@ -5,6 +5,7 @@ namespace choosing_glasses
         public App()
         {
             InitializeComponent();
+            LeroAppSettings.ReloadFromEnvironment();
         }
 
         protected override Window CreateWindow(IActivationState? activationState)
@@ -24,6 +25,14 @@ namespace choosing_glasses
                 return captureWindow;
             }
 #endif
+            if (LeroAppSettings.AutoStart)
+            {
+                LeroAppSettings.DisplayMode = LeroDisplayMode.Automatic;
+                var autoPage = new AutoShowPage();
+                NavigationPage.SetHasNavigationBar(autoPage, false);
+                return new Window(new NavigationPage(autoPage));
+            }
+
             var window = new Window(new AppShell());
 #if DEBUG
             if (!string.IsNullOrWhiteSpace(captureDirectory))

@@ -2,7 +2,7 @@ using Microsoft.Maui.Graphics;
 
 namespace choosing_glasses;
 
-public partial class ZodiacLoadingPage : ContentPage
+public partial class ZodiacLoadingPage : LeroPage
 {
     private readonly ZodiacProfile _profile;
     private readonly GlassesCategory _category;
@@ -31,6 +31,7 @@ public partial class ZodiacLoadingPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        RegisterInteraction();
         StartMotion();
 
         if (_started)

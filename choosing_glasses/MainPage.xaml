@@ -5,12 +5,12 @@
              Shell.NavBarIsVisible="False"
              BackgroundColor="#F7F2EA">
     <Grid x:Name="RootGrid" Padding="28" RowDefinitions="Auto,*,Auto" RowSpacing="18">
-        <Grid x:Name="HeaderGrid" ColumnDefinitions="*,Auto" ColumnSpacing="18">
+        <Grid x:Name="HeaderGrid" ColumnDefinitions="*,Auto" RowDefinitions="Auto" ColumnSpacing="18">
             <VerticalStackLayout Spacing="2">
                 <Label Text="L E R O" TextColor="#211B1C" FontSize="28" FontAttributes="Bold" CharacterSpacing="8" />
                 <Label Text="ИГРЫ С ХАРАКТЕРОМ" TextColor="#651F2D" FontSize="11" CharacterSpacing="3" />
             </VerticalStackLayout>
-            <Border Grid.Column="1" BackgroundColor="White" Stroke="#DED3C9" StrokeShape="RoundRectangle 24" Padding="5">
+            <Border x:Name="ModePanel" Grid.Column="1" BackgroundColor="White" Stroke="#DED3C9" StrokeShape="RoundRectangle 24" Padding="5">
                 <HorizontalStackLayout Spacing="4">
                     <Button x:Name="TouchModeButton" Text="Сенсорный" Clicked="OnTouchModeClicked" />
                     <Button x:Name="AutoModeButton" Text="Автопоказ" Clicked="OnAutoModeClicked" />
@@ -28,7 +28,7 @@
             </VerticalStackLayout>
         </ScrollView>
 
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="14">
+        <Grid x:Name="BottomBar" Grid.Row="2" ColumnDefinitions="*,Auto" RowDefinitions="Auto" ColumnSpacing="14">
             <Label x:Name="ModeHintLabel" TextColor="#756A6C" FontSize="13" VerticalTextAlignment="Center" />
             <Button x:Name="AutoStartButton" Grid.Column="1" Text="Запустить цикл" Clicked="OnAutoStartClicked"
                     BackgroundColor="#651F2D" TextColor="White" CornerRadius="24" HeightRequest="50" Padding="22,0" FontAttributes="Bold" />

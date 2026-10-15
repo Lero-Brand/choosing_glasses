@@ -9,12 +9,18 @@ public sealed class AutoShowPage : ContentPage
     private readonly Label _gameLabel = LeroUi.Eyebrow("Автоматический показ");
     private readonly Label _titleLabel = LeroUi.Title(string.Empty);
     private readonly Label _stageLabel = LeroUi.Body(string.Empty);
+    private readonly Label _brandLabel = new() { Text = "L E R O", TextColor = LeroUi.Ink, FontSize = 23, FontAttributes = FontAttributes.Bold, CharacterSpacing = 7 };
+    private readonly Button _finishButton;
     private readonly LeroGameKind? _startKind;
     private CancellationTokenSource? _cycleCts;
+    private double _viewportWidth = 900;
+    private double _viewportHeight = 700;
+    private Image? _activeWheel;
 
     public AutoShowPage(LeroGameKind? startKind = null)
     {
         _startKind = startKind;
+        _finishButton = LeroUi.SecondaryButton("Завершить показ", async (_, _) => await Navigation.PopToRootAsync(false));
         Shell.SetNavBarIsVisible(this, false);
         BackgroundColor = LeroUi.Paper;
         BuildLayout();
@@ -47,6 +53,20 @@ public sealed class AutoShowPage : ContentPage
 
         _root.Padding = new Thickness(Math.Clamp(width * 0.045, 18, 72), Math.Clamp(height * 0.035, 18, 48));
         _titleLabel.FontSize = Math.Clamp(width * (width > height ? 0.04 : 0.075), 30, 54);
+        _viewportWidth = width;
+        _viewportHeight = height;
+        var compact = width < 520;
+        _brandLabel.FontSize = compact ? 18 : 23;
+        _brandLabel.CharacterSpacing = compact ? 4 : 7;
+        _finishButton.FontSize = compact ? 13 : 16;
+        _finishButton.Padding = compact ? new Thickness(12, 0) : new Thickness(22, 0);
+        _finishButton.HeightRequest = compact ? 46 : 54;
+        if (_activeWheel is not null)
+        {
+            var size = Math.Clamp(Math.Min(width * (compact ? 0.58 : 0.72), height * (compact ? 0.31 : 0.60)), 160, 420);
+            _activeWheel.WidthRequest = size;
+            _activeWheel.HeightRequest = size;
+        }
     }
 
     private void BuildLayout()
@@ -58,10 +78,10 @@ public sealed class AutoShowPage : ContentPage
         _root.RowSpacing = 12;
         var header = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
         var brand = new VerticalStackLayout { Spacing = 1 };
-        brand.Add(new Label { Text = "L E R O", TextColor = LeroUi.Ink, FontSize = 23, FontAttributes = FontAttributes.Bold, CharacterSpacing = 7 });
+        brand.Add(_brandLabel);
         brand.Add(_gameLabel);
         header.Add(brand);
-        header.Add(LeroUi.SecondaryButton("Завершить показ", async (_, _) => await Navigation.PopToRootAsync(false)), 1, 0);
+        header.Add(_finishButton, 1, 0);
         _root.Add(header);
         var titleStack = new VerticalStackLayout { Spacing = 4 };
         titleStack.Add(_titleLabel);
@@ -71,7 +91,7 @@ public sealed class AutoShowPage : ContentPage
         _root.Add(_sceneHost, 0, 2);
         _root.Add(new Label
         {
-            Text = "АВТОПОКАЗ · зритель наблюдает сценарий, результат не считается его ответом",
+            Text = "АВТОПОКАЗ · следите за игрой и проверьте себя после паузы",
             TextColor = LeroUi.Muted,
             CharacterSpacing = 1.5,
             FontSize = 11,
@@ -82,6 +102,7 @@ public sealed class AutoShowPage : ContentPage
 
     private async Task RunCycleAsync(CancellationToken token)
     {
+        await Task.Delay(650, token);
         var games = LeroAppSettings.EnabledGames;
         var startIndex = _startKind is LeroGameKind kind ? Array.IndexOf(games.ToArray(), kind) : 0;
         if (startIndex < 0)
@@ -116,10 +137,13 @@ public sealed class AutoShowPage : ContentPage
 
     private async Task ShowGuessAsync(CancellationToken token)
     {
+        var startedAt = DateTime.UtcNow;
         _titleLabel.Text = "Угадайте, где очки";
         var round = BoxRoundEngine.Create(Random.Shared);
         var boxes = new List<Border>();
-        var grid = new Grid { ColumnSpacing = 16, VerticalOptions = LayoutOptions.Center };
+        var images = new List<Image>();
+        var lids = new List<Border>();
+        var grid = new Grid { ColumnSpacing = Math.Clamp(_viewportWidth * 0.02, 8, 16), VerticalOptions = LayoutOptions.Center };
         for (var column = 0; column < 3; column++)
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
@@ -128,11 +152,21 @@ public sealed class AutoShowPage : ContentPage
                 Source = ImageSource.FromFile(LeroCatalog.OfflineFrames[0].Image),
                 Aspect = Aspect.AspectFit,
                 IsVisible = column == round.WinningBoxId,
-                HeightRequest = 78
+                HeightRequest = Math.Clamp(_viewportHeight * 0.11, 48, 78)
             };
-            var content = new VerticalStackLayout { Spacing = 10, VerticalOptions = LayoutOptions.Center };
-            content.Add(image);
-            content.Add(new Label { Text = "L E R O", TextColor = Colors.White, FontAttributes = FontAttributes.Bold, CharacterSpacing = 4, HorizontalTextAlignment = TextAlignment.Center });
+            images.Add(image);
+            var lid = new Border
+            {
+                HeightRequest = 16,
+                BackgroundColor = LeroUi.WineDark,
+                StrokeThickness = 0,
+                StrokeShape = new RoundRectangle { CornerRadius = 7 }
+            };
+            lids.Add(lid);
+            var content = new Grid { RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto) } };
+            content.Add(lid);
+            content.Add(image, 0, 1);
+            content.Add(new Label { Text = "L E R O", TextColor = Colors.White, FontAttributes = FontAttributes.Bold, CharacterSpacing = 4, HorizontalTextAlignment = TextAlignment.Center }, 0, 2);
             var box = new Border
             {
                 BackgroundColor = LeroUi.Wine,
@@ -140,7 +174,7 @@ public sealed class AutoShowPage : ContentPage
                 StrokeThickness = 2,
                 StrokeShape = new RoundRectangle { CornerRadius = 22 },
                 Padding = 18,
-                HeightRequest = 210,
+                HeightRequest = Math.Clamp(_viewportHeight * 0.30, 125, 210),
                 Content = content
             };
             boxes.Add(box);
@@ -148,12 +182,14 @@ public sealed class AutoShowPage : ContentPage
         }
         SetScene(grid);
         _stageLabel.Text = "Запомните коробку с очками";
-        await Task.Delay(1500, token);
-        if (boxes[round.WinningBoxId].Content is VerticalStackLayout previewContent
-            && previewContent.Children[0] is Image previewImage)
-        {
-            previewImage.IsVisible = false;
-        }
+        await Task.WhenAll(
+            lids[round.WinningBoxId].TranslateTo(0, -14, 220, Easing.CubicOut),
+            lids[round.WinningBoxId].RotateXTo(-55, 220, Easing.CubicOut));
+        await Task.Delay(1450, token);
+        images[round.WinningBoxId].IsVisible = false;
+        await Task.WhenAll(
+            lids[round.WinningBoxId].TranslateTo(0, 0, 220, Easing.CubicIn),
+            lids[round.WinningBoxId].RotateXTo(0, 220, Easing.CubicIn));
         _stageLabel.Text = "Следите за перемещениями…";
         var positions = new[] { 0, 1, 2 };
         foreach (var swap in round.Swaps)
@@ -161,28 +197,38 @@ public sealed class AutoShowPage : ContentPage
             token.ThrowIfCancellationRequested();
             var first = boxes[positions[swap.LeftPosition]];
             var second = boxes[positions[swap.RightPosition]];
-            await Task.WhenAll(first.ScaleTo(0.92, 170), second.ScaleTo(0.92, 170));
+            var columnWidth = Math.Max(1, (grid.Width - grid.ColumnSpacing * 2) / 3d);
+            var distance = (swap.RightPosition - swap.LeftPosition) * (columnWidth + grid.ColumnSpacing);
+            var arc = BoxMotionGeometry.RequiredArcHeight(Math.Max(first.Height, second.Height));
+            await Task.WhenAll(
+                first.TranslateTo(distance / 2d, -arc, 250, Easing.CubicInOut),
+                second.TranslateTo(-distance / 2d, arc, 250, Easing.CubicInOut));
+            token.ThrowIfCancellationRequested();
+            await Task.WhenAll(
+                first.TranslateTo(distance, 0, 250, Easing.CubicInOut),
+                second.TranslateTo(-distance, 0, 250, Easing.CubicInOut));
             Grid.SetColumn(first, swap.RightPosition);
             Grid.SetColumn(second, swap.LeftPosition);
-            await Task.WhenAll(first.ScaleTo(1, 170), second.ScaleTo(1, 170));
+            first.TranslationX = first.TranslationY = 0;
+            second.TranslationX = second.TranslationY = 0;
             (positions[swap.LeftPosition], positions[swap.RightPosition]) = (positions[swap.RightPosition], positions[swap.LeftPosition]);
         }
         _stageLabel.Text = "Мысленно выберите коробку";
         await Task.Delay(1100, token);
         var winner = boxes[round.WinningBoxId];
-        if (winner.Content is VerticalStackLayout winnerContent
-            && winnerContent.Children[0] is Image winnerImage)
-        {
-            winnerImage.IsVisible = true;
-        }
+        images[round.WinningBoxId].IsVisible = true;
+        await Task.WhenAll(
+            lids[round.WinningBoxId].TranslateTo(0, -14, 220, Easing.CubicOut),
+            lids[round.WinningBoxId].RotateXTo(-55, 220, Easing.CubicOut));
         winner.Stroke = LeroUi.Success;
         winner.StrokeThickness = 6;
         _stageLabel.Text = $"Ответ: позиция {round.FinalWinningPosition + 1}";
-        await Task.Delay(1500, token);
+        await DelayToSceneDurationAsync(LeroGameKind.Guess, startedAt, token);
     }
 
     private async Task ShowMemoryAsync(CancellationToken token)
     {
+        var startedAt = DateTime.UtcNow;
         _titleLabel.Text = "Найдите пару";
         var deck = MemoryRoundEngine.Create(Random.Shared, 3);
         var fronts = new List<Grid>();
@@ -217,14 +263,17 @@ public sealed class AutoShowPage : ContentPage
             card.StrokeThickness = 5;
         }
         _stageLabel.Text = "Пара найдена";
-        await Task.Delay(1600, token);
+        await DelayToSceneDurationAsync(LeroGameKind.Memory, startedAt, token);
     }
 
     private async Task ShowRouletteAsync(CancellationToken token)
     {
         _titleLabel.Text = "Рулетка оправ";
         var round = RouletteRoundEngine.Create(Random.Shared, 4);
-        var wheel = new Image { Source = ImageSource.FromFile("lero_roulette_local.png"), Aspect = Aspect.AspectFit, WidthRequest = 420, HeightRequest = 420, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center };
+        var compact = _viewportWidth < 520;
+        var wheelSize = Math.Clamp(Math.Min(_viewportWidth * (compact ? 0.58 : 0.72), _viewportHeight * (compact ? 0.31 : 0.60)), 160, 420);
+        var wheel = new Image { Source = ImageSource.FromFile("lero_roulette_local.png"), Aspect = Aspect.AspectFit, WidthRequest = wheelSize, HeightRequest = wheelSize, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center };
+        _activeWheel = wheel;
         var stage = new Grid();
         stage.Add(wheel);
         stage.Add(new Label { Text = "▼", TextColor = LeroUi.WineDark, FontSize = 36, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Start });
@@ -248,6 +297,7 @@ public sealed class AutoShowPage : ContentPage
         result.Opacity = 0;
         await result.FadeTo(1, 350);
         await Task.Delay(1500, token);
+        _activeWheel = null;
     }
 
     private async Task ShowZodiacAsync(CancellationToken token)
@@ -256,7 +306,8 @@ public sealed class AutoShowPage : ContentPage
         _titleLabel.Text = $"{profile.Symbol} {profile.Name}";
         _stageLabel.Text = profile.StyleNote;
         var grid = new Grid { ColumnSpacing = 12, RowSpacing = 12, VerticalOptions = LayoutOptions.Center };
-        for (var column = 0; column < 4; column++) grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        var columns = _viewportWidth < 520 ? 2 : 4;
+        for (var column = 0; column < columns; column++) grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         var start = (int)profile.Sign % LeroCatalog.OfflineFrames.Count;
         for (var index = 0; index < 4; index++)
         {
@@ -266,7 +317,7 @@ public sealed class AutoShowPage : ContentPage
             content.Add(new Label { Text = frame.Name, TextColor = LeroUi.Ink, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center });
             var card = LeroUi.Card(content, 18);
             card.Opacity = 0;
-            grid.Add(card, index, 0);
+            grid.Add(card, index % columns, index / columns);
         }
         SetScene(grid);
         foreach (var card in grid.Children.OfType<Border>())
@@ -281,5 +332,14 @@ public sealed class AutoShowPage : ContentPage
     {
         _sceneHost.Children.Clear();
         _sceneHost.Add(scene);
+    }
+
+    private static async Task DelayToSceneDurationAsync(LeroGameKind game, DateTime startedAt, CancellationToken token)
+    {
+        var remaining = LeroAppSettings.GetSceneDuration(game) - (DateTime.UtcNow - startedAt);
+        if (remaining > TimeSpan.Zero)
+        {
+            await Task.Delay(remaining, token);
+        }
     }
 }

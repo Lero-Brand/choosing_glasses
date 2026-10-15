@@ -3,7 +3,7 @@ using Microsoft.Maui.Graphics;
 
 namespace choosing_glasses;
 
-public partial class ZodiacResultsPage : ContentPage
+public partial class ZodiacResultsPage : LeroPage
 {
     private const int VisibleRecommendationCount = 4;
     private readonly ZodiacRecommendationSession _session;
@@ -76,6 +76,8 @@ public partial class ZodiacResultsPage : ContentPage
         _lastHeight = ResultsScroll.Height;
         RenderResults();
     }
+
+    private void OnResultsScrolled(object? sender, ScrolledEventArgs e) => RegisterInteraction();
 
     private void RenderResults()
     {
@@ -257,6 +259,7 @@ public partial class ZodiacResultsPage : ContentPage
 
     private async void OnBackTapped(object? sender, TappedEventArgs e)
     {
+        RegisterInteraction();
         await Navigation.PopToRootAsync();
     }
 

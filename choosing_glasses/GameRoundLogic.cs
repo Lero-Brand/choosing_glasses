@@ -13,7 +13,7 @@ public static class BoxRoundEngine
     [
         [new(0, 1), new(1, 2), new(0, 1), new(1, 2)],
         [new(1, 2), new(0, 1), new(1, 2), new(0, 1), new(1, 2)],
-        [new(0, 2), new(0, 1), new(1, 2), new(0, 2)]
+        [new(0, 1), new(1, 2), new(1, 2), new(0, 1), new(1, 2), new(0, 1)]
     ];
 
     public static BoxRound Create(Random random)
@@ -29,6 +29,12 @@ public static class BoxRoundEngine
 
         return new BoxRound(winningBoxId, swaps, Array.IndexOf(positions, winningBoxId));
     }
+}
+
+public static class BoxMotionGeometry
+{
+    public static double RequiredArcHeight(double boxHeight, double margin = 14d) =>
+        Math.Max(70d, Math.Max(0d, boxHeight) / 2d + Math.Max(0d, margin));
 }
 
 public sealed record MemoryCardState(int CardId, string PairId, LeroFrame Frame);
@@ -54,6 +60,94 @@ public static class MemoryRoundEngine
     }
 }
 
+public readonly record struct MemoryTurnTicket(int Generation, int CardId, int? FirstOpenCardId);
+
+public sealed class MemoryTurnCoordinator
+{
+    private readonly HashSet<int> _matched = [];
+
+    public int Generation { get; private set; }
+    public bool Busy { get; private set; }
+    public int? FirstOpenCardId { get; private set; }
+    public IReadOnlySet<int> Matched => _matched;
+
+    public int BeginNewRound()
+    {
+        Generation++;
+        Busy = true;
+        FirstOpenCardId = null;
+        _matched.Clear();
+        return Generation;
+    }
+
+    public bool FinishPreview(int generation)
+    {
+        if (generation != Generation)
+        {
+            return false;
+        }
+
+        Busy = false;
+        return true;
+    }
+
+    public bool TryBeginTap(int cardId, out MemoryTurnTicket ticket)
+    {
+        ticket = new MemoryTurnTicket(Generation, cardId, FirstOpenCardId);
+        if (Busy || _matched.Contains(cardId) || FirstOpenCardId == cardId)
+        {
+            return false;
+        }
+
+        Busy = true;
+        return true;
+    }
+
+    public bool CompleteReveal(MemoryTurnTicket ticket)
+    {
+        if (!IsCurrent(ticket))
+        {
+            return false;
+        }
+
+        if (ticket.FirstOpenCardId is null)
+        {
+            FirstOpenCardId = ticket.CardId;
+            Busy = false;
+        }
+
+        return true;
+    }
+
+    public bool CompletePair(MemoryTurnTicket ticket, bool matched)
+    {
+        if (!IsCurrent(ticket) || ticket.FirstOpenCardId is null)
+        {
+            return false;
+        }
+
+        if (matched)
+        {
+            _matched.Add(ticket.FirstOpenCardId.Value);
+            _matched.Add(ticket.CardId);
+        }
+
+        FirstOpenCardId = null;
+        Busy = false;
+        return true;
+    }
+
+    public void CancelRound()
+    {
+        Generation++;
+        Busy = false;
+        FirstOpenCardId = null;
+        _matched.Clear();
+    }
+
+    public bool IsCurrent(MemoryTurnTicket ticket) => ticket.Generation == Generation;
+}
+
 public sealed record RouletteRound(int SelectedIndex, double TargetRotation, LeroFrame Frame);
 
 public static class RouletteRoundEngine
@@ -64,5 +158,52 @@ public static class RouletteRoundEngine
         var sectorAngle = 360d / LeroCatalog.OfflineFrames.Count;
         var target = completedTurns * 360d + (360d - (index * sectorAngle + sectorAngle / 2d));
         return new RouletteRound(index, target, LeroCatalog.OfflineFrames[index]);
+    }
+
+    public static double Normalize(double rotation)
+    {
+        var normalized = rotation % 360d;
+        return normalized < 0 ? normalized + 360d : normalized;
+    }
+
+    public static double ComputeSpinDestination(double currentRotation, double targetRotation, int completedTurns = 5)
+    {
+        if (completedTurns < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(completedTurns));
+        }
+
+        var current = Normalize(currentRotation);
+        var target = Normalize(targetRotation);
+        var finalDelta = Normalize(target - current);
+        return current + completedTurns * 360d + finalDelta;
+    }
+}
+
+public enum TimedOperationStatus
+{
+    Completed,
+    TimedOut
+}
+
+public sealed record TimedOperationResult<T>(TimedOperationStatus Status, T? Value);
+
+public static class TimedOperation
+{
+    public static async Task<TimedOperationResult<T>> RunAsync<T>(
+        Func<CancellationToken, Task<T>> operation,
+        TimeSpan timeout,
+        CancellationToken cancellationToken = default)
+    {
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(timeout);
+        try
+        {
+            return new TimedOperationResult<T>(TimedOperationStatus.Completed, await operation(timeoutCts.Token));
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new TimedOperationResult<T>(TimedOperationStatus.TimedOut, default);
+        }
     }
 }

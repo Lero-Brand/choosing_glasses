@@ -11,6 +11,7 @@ public partial class MainPage : ContentPage
     ];
 
     private int _lastColumns;
+    private IReadOnlyList<GameMenuItem> _visibleGames = [];
 
     public MainPage()
     {
@@ -40,12 +41,14 @@ public partial class MainPage : ContentPage
         HeroTitle.FontSize = Math.Clamp(width * (landscape ? 0.043 : 0.082), 31, 56);
         HeroSubtitle.FontSize = Math.Clamp(width * 0.025, 15, 20);
         HeaderGrid.ColumnSpacing = wide ? 28 : 14;
-        ConfigureGrid(wide || landscape ? 4 : 2);
+        ConfigureHeader(width < 600);
+        ConfigureGrid(width < 460 ? 1 : wide || landscape ? 4 : 2);
     }
 
     private void BuildCards()
     {
-        foreach (var item in _games)
+        _visibleGames = _games.Where(game => LeroAppSettings.EnabledGames.Contains(game.Kind)).ToArray();
+        foreach (var item in _visibleGames)
         {
             var content = new Grid
             {
@@ -114,7 +117,7 @@ public partial class MainPage : ContentPage
             GamesGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         }
 
-        var rows = (int)Math.Ceiling(_games.Count / (double)columns);
+        var rows = (int)Math.Ceiling(Math.Max(1, GamesGrid.Children.Count) / (double)columns);
         for (var row = 0; row < rows; row++)
         {
             GamesGrid.RowDefinitions.Add(new RowDefinition(new GridLength(1, GridUnitType.Star)));
@@ -124,6 +127,30 @@ public partial class MainPage : ContentPage
         {
             GamesGrid.SetColumn(GamesGrid.Children[index], index % columns);
             GamesGrid.SetRow(GamesGrid.Children[index], index / columns);
+        }
+    }
+
+    private void ConfigureHeader(bool compact)
+    {
+        HeaderGrid.RowDefinitions.Clear();
+        HeaderGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        HeaderGrid.ColumnDefinitions.Clear();
+        HeaderGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        if (compact)
+        {
+            HeaderGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            Grid.SetColumn(ModePanel, 0);
+            Grid.SetRow(ModePanel, 1);
+            ModePanel.HorizontalOptions = LayoutOptions.Start;
+            ModePanel.Margin = new Thickness(0, 10, 0, 0);
+        }
+        else
+        {
+            HeaderGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+            Grid.SetColumn(ModePanel, 1);
+            Grid.SetRow(ModePanel, 0);
+            ModePanel.HorizontalOptions = LayoutOptions.End;
+            ModePanel.Margin = 0;
         }
     }
 

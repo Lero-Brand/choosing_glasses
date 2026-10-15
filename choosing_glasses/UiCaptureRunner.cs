@@ -7,17 +7,18 @@ internal static class UiCaptureRunner
 {
     public static Page CreateScene(string scene)
     {
-        LeroAppSettings.DisplayMode = scene == "auto"
+        LeroAppSettings.DisplayMode = scene.StartsWith("auto", StringComparison.OrdinalIgnoreCase)
             ? LeroDisplayMode.Automatic
             : LeroDisplayMode.Touch;
         return scene switch
         {
-            "menu" => new MainPage(),
-            "guess" => CreateGuessPreview(),
-            "memory" => new MemoryGamePage(),
-            "roulette" => new RoulettePage(),
-            "zodiac" => new ZodiacSelectionPage(),
-            "auto" => new AutoShowPage(LeroGameKind.Roulette),
+            "menu" or "menu-phone" => new MainPage(),
+            "guess" or "guess-phone" => CreateGuessRound(),
+            "memory" or "memory-phone-landscape" => new MemoryGamePage(),
+            "roulette" or "roulette-9x16" => CreateRouletteRound(),
+            "zodiac" or "zodiac-phone" => new ZodiacSelectionPage(),
+            "zodiac-result-phone" => CreateZodiacResult(),
+            "auto" or "auto-9x16" => new AutoShowPage(LeroGameKind.Roulette),
             _ => new MainPage()
         };
     }
@@ -30,11 +31,18 @@ internal static class UiCaptureRunner
             var (width, height, delay, fileName) = scene switch
             {
                 "menu" => (768d, 1024d, 1200, "01-menu-portrait.png"),
-                "guess" => (768d, 1024d, 1200, "02-guess-portrait.png"),
-                "memory" => (1280d, 720d, 1050, "03-memory-landscape.png"),
-                "roulette" => (1280d, 720d, 1200, "04-roulette-landscape.png"),
+                "menu-phone" => (390d, 844d, 1400, "07-menu-phone-390x844.png"),
+                "guess" => (768d, 1024d, 8500, "02-guess-portrait.png"),
+                "guess-phone" => (360d, 640d, 8500, "08-guess-phone-360x640.png"),
+                "memory" => (1280d, 720d, 2200, "03-memory-landscape.png"),
+                "memory-phone-landscape" => (844d, 390d, 2200, "09-memory-phone-landscape-844x390.png"),
+                "roulette" => (1280d, 720d, 3900, "04-roulette-landscape.png"),
+                "roulette-9x16" => (360d, 640d, 3900, "10-roulette-9x16-360x640.png"),
                 "zodiac" => (1024d, 768d, 1200, "05-zodiac-4x3.png"),
+                "zodiac-phone" => (390d, 844d, 1400, "11-zodiac-phone-390x844.png"),
+                "zodiac-result-phone" => (360d, 640d, 1700, "12-zodiac-result-phone-360x640.png"),
                 "auto" => (1024d, 768d, 4000, "06-auto-roulette-4x3.png"),
+                "auto-9x16" => (360d, 640d, 4000, "13-auto-9x16-360x640.png"),
                 _ => (768d, 1024d, 1200, "capture.png")
             };
             await ResizeAsync(window, width, height);
@@ -92,11 +100,27 @@ internal static class UiCaptureRunner
         }
     }
 
-    private static GuessGlassesPage CreateGuessPreview()
+    private static GuessGlassesPage CreateGuessRound()
     {
         var page = new GuessGlassesPage();
-        page.PrepareCapturePreview();
+        page.Loaded += (_, _) => page.BeginCaptureRound();
         return page;
+    }
+
+    private static RoulettePage CreateRouletteRound()
+    {
+        var page = new RoulettePage();
+        page.Loaded += (_, _) => page.BeginCaptureSpin();
+        return page;
+    }
+
+    private static ZodiacResultsPage CreateZodiacResult()
+    {
+        var profile = ZodiacProfiles.All[4];
+        return new ZodiacResultsPage(ZodiacRecommendationService.CreateOfflineSession(
+            profile,
+            GlassesCategory.Sun,
+            AudiencePreference.All));
     }
 
     private static async Task ShowAsync(Window window, Page page)

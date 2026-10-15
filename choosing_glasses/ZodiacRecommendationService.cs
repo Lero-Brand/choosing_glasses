@@ -14,19 +14,28 @@ public sealed class ZodiacRecommendationService
     {
         try
         {
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(4));
-            var products = await _productService.GetCatalogProductsAsync(timeoutCts.Token);
-            var recommendations = BuildRecommendations(products, profile);
-
-            if (recommendations.Count == 0)
+            var catalogResult = await TimedOperation.RunAsync(async timeoutToken =>
             {
-                products = await _productService.GetLegacyFrameProductsAsync(cancellationToken);
-                recommendations = BuildRecommendations(products, profile);
+                var products = await _productService.GetCatalogProductsAsync(timeoutToken);
+                var recommendations = BuildRecommendations(products, profile);
+                if (recommendations.Count == 0)
+                {
+                    products = await _productService.GetLegacyFrameProductsAsync(timeoutToken);
+                    recommendations = BuildRecommendations(products, profile);
+                }
+
+                return recommendations;
+            }, TimeSpan.FromSeconds(4), cancellationToken);
+
+            if (catalogResult.Status == TimedOperationStatus.TimedOut)
+            {
+                return CreateOfflineSession(profile, category, audience);
             }
 
+            var recommendations = catalogResult.Value ?? [];
+
             return recommendations.Count == 0
-                ? BuildOfflineSession(profile, category, audience)
+                ? CreateOfflineSession(profile, category, audience)
                 : new ZodiacRecommendationSession(profile, category, audience, recommendations, null);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -35,11 +44,11 @@ public sealed class ZodiacRecommendationService
         }
         catch
         {
-            return BuildOfflineSession(profile, category, audience);
+            return CreateOfflineSession(profile, category, audience);
         }
     }
 
-    private static ZodiacRecommendationSession BuildOfflineSession(
+    public static ZodiacRecommendationSession CreateOfflineSession(
         ZodiacProfile profile,
         GlassesCategory category,
         AudiencePreference audience)

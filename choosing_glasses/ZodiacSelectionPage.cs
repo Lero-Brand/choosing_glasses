@@ -43,12 +43,12 @@ public sealed class ZodiacSelectionPage : LeroPage
         titles.Add(LeroUi.Title("Знаки зодиака"));
         header.Add(titles, 1, 0);
         _root.Add(header);
-        var text = LeroUi.Body("Выберите знак. Подборка носит стилистический характер, а не является интеллектуальной рекомендацией.");
+        var text = LeroUi.Body("Выберите знак — покажем оправы, которые поддержат его настроение.");
         text.HorizontalTextAlignment = TextAlignment.Center;
         _root.Add(text, 0, 1);
         _zodiacGrid.ColumnSpacing = 10;
         _zodiacGrid.RowSpacing = 10;
-        _root.Add(_zodiacGrid, 0, 2);
+        _root.Add(new ScrollView { Content = _zodiacGrid, VerticalScrollBarVisibility = ScrollBarVisibility.Never }, 0, 2);
         Content = _root;
     }
 

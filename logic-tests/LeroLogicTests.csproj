@@ -8,5 +8,6 @@
   <ItemGroup>
     <Compile Include="..\choosing_glasses\LeroCatalog.cs" Link="LeroCatalog.cs" />
     <Compile Include="..\choosing_glasses\GameRoundLogic.cs" Link="GameRoundLogic.cs" />
+    <Compile Include="..\choosing_glasses\LeroAppSettings.cs" Link="LeroAppSettings.cs" />
   </ItemGroup>
 </Project>

@@ -11,10 +11,15 @@ public sealed class GuessGlassesPage : LeroPage
     private readonly Button _repeatButton;
     private readonly Dictionary<int, Border> _boxes = new();
     private readonly Dictionary<int, Image> _glasses = new();
+    private readonly Dictionary<int, Border> _lids = new();
     private readonly int[] _boxAtPosition = [0, 1, 2];
     private CancellationTokenSource? _roundCts;
     private BoxRound? _round;
     private bool _awaitingAnswer;
+    private bool _roundAnimating;
+    private double _animationWidth;
+    private double _animationHeight;
+    private int _roundGeneration;
 
     public GuessGlassesPage()
     {
@@ -26,6 +31,8 @@ public sealed class GuessGlassesPage : LeroPage
 
     protected override void OnDisappearing()
     {
+        _roundGeneration++;
+        _roundAnimating = false;
         _roundCts?.Cancel();
         _roundCts?.Dispose();
         _roundCts = null;
@@ -38,6 +45,12 @@ public sealed class GuessGlassesPage : LeroPage
         if (width <= 0 || height <= 0)
         {
             return;
+        }
+
+        if (_roundAnimating
+            && (Math.Abs(width - _animationWidth) > 12 || Math.Abs(height - _animationHeight) > 12))
+        {
+            CancelAnimationForResize();
         }
 
         var padding = Math.Clamp(width * 0.05, 18, 72);
@@ -108,14 +121,16 @@ public sealed class GuessGlassesPage : LeroPage
                 new RowDefinition(GridLength.Auto)
             }
         };
-        body.Add(new Border
+        var lid = new Border
         {
             HeightRequest = 18,
             Margin = new Thickness(-7, 0),
             BackgroundColor = LeroUi.WineDark,
             StrokeThickness = 0,
             StrokeShape = new RoundRectangle { CornerRadius = 8 }
-        });
+        };
+        _lids[boxId] = lid;
+        body.Add(lid);
         body.Add(glasses, 0, 1);
         body.Add(new Label
         {
@@ -150,21 +165,27 @@ public sealed class GuessGlassesPage : LeroPage
         _roundCts?.Dispose();
         _roundCts = new CancellationTokenSource();
         var token = _roundCts.Token;
+        var generation = ++_roundGeneration;
         _startButton.IsVisible = false;
         _repeatButton.IsVisible = false;
         _awaitingAnswer = false;
         ResetBoxes();
         _round = BoxRoundEngine.Create(Random.Shared);
-        var winningBox = _boxes[_round.WinningBoxId];
-
+        _roundAnimating = true;
+        _animationWidth = Width;
+        _animationHeight = Height;
         try
         {
             _statusLabel.Text = "Запомните коробку с очками";
-            _glasses[_round.WinningBoxId].IsVisible = true;
-            await winningBox.ScaleTo(1.05, 250, Easing.CubicOut);
+            if (!await OpenLidAsync(_round.WinningBoxId, generation, token))
+            {
+                return;
+            }
             await Task.Delay(1200, token);
-            await winningBox.ScaleTo(1, 250, Easing.CubicIn);
-            _glasses[_round.WinningBoxId].IsVisible = false;
+            if (!await CloseLidAsync(_round.WinningBoxId, generation, token))
+            {
+                return;
+            }
             _statusLabel.Text = "Следите внимательно…";
 
             foreach (var swap in _round.Swaps)
@@ -176,21 +197,17 @@ public sealed class GuessGlassesPage : LeroPage
 
             _statusLabel.Text = "Где очки? Нажмите на коробку";
             _awaitingAnswer = true;
+            _roundAnimating = false;
         }
         catch (OperationCanceledException)
         {
+            _roundAnimating = false;
+            SnapBoxesToLogicalPositions();
         }
     }
 
 #if DEBUG
-    internal void PrepareCapturePreview()
-    {
-        _startButton.IsVisible = false;
-        _repeatButton.IsVisible = false;
-        ResetBoxes();
-        _statusLabel.Text = "Запомните коробку с очками";
-        _glasses[0].IsVisible = true;
-    }
+    internal void BeginCaptureRound() => _ = StartRoundAsync();
 #endif
 
     private async Task AnimateSwapAsync(BoxSwap swap, CancellationToken token)
@@ -201,9 +218,24 @@ public sealed class GuessGlassesPage : LeroPage
         var second = _boxes[secondId];
         var columnWidth = Math.Max(1, (_boxesGrid.Width - _boxesGrid.ColumnSpacing * 2) / 3d);
         var distance = (swap.RightPosition - swap.LeftPosition) * (columnWidth + _boxesGrid.ColumnSpacing);
+        var arc = BoxMotionGeometry.RequiredArcHeight(Math.Max(first.Height, second.Height));
         await Task.WhenAll(
-            first.TranslateTo(distance, -26, 430, Easing.CubicInOut),
-            second.TranslateTo(-distance, 26, 430, Easing.CubicInOut));
+            first.TranslateTo(distance / 2d, -arc, 240, Easing.CubicInOut),
+            second.TranslateTo(-distance / 2d, arc, 240, Easing.CubicInOut));
+        if (token.IsCancellationRequested)
+        {
+            first.TranslationX = first.TranslationY = 0;
+            second.TranslationX = second.TranslationY = 0;
+        }
+        token.ThrowIfCancellationRequested();
+        await Task.WhenAll(
+            first.TranslateTo(distance, 0, 240, Easing.CubicInOut),
+            second.TranslateTo(-distance, 0, 240, Easing.CubicInOut));
+        if (token.IsCancellationRequested)
+        {
+            first.TranslationX = first.TranslationY = 0;
+            second.TranslationX = second.TranslationY = 0;
+        }
         token.ThrowIfCancellationRequested();
         Grid.SetColumn(first, swap.RightPosition);
         Grid.SetColumn(second, swap.LeftPosition);
@@ -224,12 +256,10 @@ public sealed class GuessGlassesPage : LeroPage
         _awaitingAnswer = false;
         var selectedPosition = Array.IndexOf(_boxAtPosition, boxId);
         var correct = selectedPosition == _round.FinalWinningPosition;
-        _glasses[_round.WinningBoxId].IsVisible = true;
         var winningBox = _boxes[_round.WinningBoxId];
         winningBox.Stroke = correct ? LeroUi.Success : Color.FromArgb("#D0923A");
         winningBox.StrokeThickness = 6;
-        await winningBox.ScaleTo(1.07, 230, Easing.CubicOut);
-        await winningBox.ScaleTo(1, 230, Easing.CubicIn);
+        await OpenLidAsync(_round.WinningBoxId, _roundGeneration, _roundCts?.Token ?? CancellationToken.None);
         _statusLabel.Text = correct ? "Верно — вы не потеряли оправу из виду" : "Очки были здесь. Попробуйте ещё один раунд";
         _repeatButton.IsVisible = true;
     }
@@ -246,6 +276,81 @@ public sealed class GuessGlassesPage : LeroPage
             box.Stroke = LeroUi.WineDark;
             box.StrokeThickness = 2;
             _glasses[position].IsVisible = false;
+            _lids[position].TranslationY = 0;
+            _lids[position].RotationX = 0;
+        }
+    }
+
+    private async Task<bool> OpenLidAsync(int boxId, int generation, CancellationToken token)
+    {
+        var lid = _lids[boxId];
+        await Task.WhenAll(
+            lid.TranslateTo(0, -16, 220, Easing.CubicOut),
+            lid.RotateXTo(-55, 220, Easing.CubicOut),
+            _boxes[boxId].ScaleTo(1.04, 220, Easing.CubicOut));
+        if (token.IsCancellationRequested || generation != _roundGeneration)
+        {
+            lid.TranslationY = 0;
+            lid.RotationX = 0;
+            _boxes[boxId].Scale = 1;
+            return false;
+        }
+
+        _glasses[boxId].IsVisible = true;
+        return true;
+    }
+
+    private async Task<bool> CloseLidAsync(int boxId, int generation, CancellationToken token)
+    {
+        if (token.IsCancellationRequested || generation != _roundGeneration)
+        {
+            return false;
+        }
+
+        _glasses[boxId].IsVisible = false;
+        var lid = _lids[boxId];
+        await Task.WhenAll(
+            lid.TranslateTo(0, 0, 220, Easing.CubicIn),
+            lid.RotateXTo(0, 220, Easing.CubicIn),
+            _boxes[boxId].ScaleTo(1, 220, Easing.CubicIn));
+        return !token.IsCancellationRequested && generation == _roundGeneration;
+    }
+
+    private void CancelAnimationForResize()
+    {
+        _roundCts?.Cancel();
+        _roundCts?.Dispose();
+        _roundCts = new CancellationTokenSource();
+        _roundGeneration++;
+        _roundAnimating = false;
+        foreach (var box in _boxes.Values)
+        {
+            box.AbortAnimation("TranslationTo");
+            box.TranslationX = 0;
+            box.TranslationY = 0;
+        }
+
+        if (_round is null)
+        {
+            return;
+        }
+
+        _round = _round with
+        {
+            FinalWinningPosition = Array.IndexOf(_boxAtPosition, _round.WinningBoxId)
+        };
+        _awaitingAnswer = true;
+        _statusLabel.Text = "Размер экрана изменился. Где очки?";
+    }
+
+    private void SnapBoxesToLogicalPositions()
+    {
+        for (var position = 0; position < _boxAtPosition.Length; position++)
+        {
+            var boxId = _boxAtPosition[position];
+            var box = _boxes[boxId];
+            Grid.SetColumn(box, position);
+            box.TranslationX = box.TranslationY = 0;
         }
     }
 }

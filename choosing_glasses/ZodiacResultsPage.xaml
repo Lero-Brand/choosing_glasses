@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+<local:LeroPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:choosing_glasses"
              x:Class="choosing_glasses.ZodiacResultsPage"
              Shell.NavBarIsVisible="False"
              BackgroundColor="#F7F2EA">
@@ -16,8 +17,8 @@
             </Border>
         </Grid>
         <Label x:Name="CatalogMessageLabel" Grid.Row="1" TextColor="#756A6C" FontSize="12" HorizontalTextAlignment="Center" />
-        <ScrollView x:Name="ResultsScroll" Grid.Row="2" SizeChanged="OnResultsSizeChanged">
+        <ScrollView x:Name="ResultsScroll" Grid.Row="2" SizeChanged="OnResultsSizeChanged" Scrolled="OnResultsScrolled">
             <Grid x:Name="ResultsGrid" RowSpacing="16" HorizontalOptions="Fill" VerticalOptions="Start" />
         </ScrollView>
     </Grid>
-</ContentPage>
+</local:LeroPage>

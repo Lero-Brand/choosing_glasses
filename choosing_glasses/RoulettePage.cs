@@ -11,6 +11,7 @@ public sealed class RoulettePage : LeroPage
     private readonly Label _resultTitle = LeroUi.Title(string.Empty);
     private readonly Button _spinButton;
     private bool _spinning;
+    private int _spinGeneration;
 
     public RoulettePage()
     {
@@ -48,9 +49,25 @@ public sealed class RoulettePage : LeroPage
             Grid.SetRow(_resultCard, 1);
         }
 
-        var wheelSize = Math.Clamp(Math.Min(width * (landscape ? 0.44 : 0.72), height * (landscape ? 0.58 : 0.42)), 230, 520);
+        var compactPortrait = !landscape && width < 500;
+        var wheelSize = compactPortrait
+            ? Math.Clamp(Math.Min(width * 0.58, height * 0.25), 140, 205)
+            : Math.Clamp(Math.Min(width * (landscape ? 0.44 : 0.72), height * (landscape ? 0.58 : 0.42)), 210, 520);
         _wheel.WidthRequest = wheelSize;
         _wheel.HeightRequest = wheelSize;
+        _resultCard.Margin = compactPortrait ? 4 : 16;
+        _resultImage.HeightRequest = compactPortrait ? 70 : 100;
+        _resultTitle.FontSize = compactPortrait ? 20 : 24;
+    }
+
+    protected override void OnDisappearing()
+    {
+        _spinGeneration++;
+        _wheel.AbortAnimation("RotationTo");
+        _resultCard.AbortAnimation("FadeTo");
+        _spinning = false;
+        _spinButton.IsEnabled = true;
+        base.OnDisappearing();
     }
 
     private void BuildLayout()
@@ -119,22 +136,38 @@ public sealed class RoulettePage : LeroPage
 
         RegisterInteraction();
         _spinning = true;
+        var generation = ++_spinGeneration;
         _spinButton.IsEnabled = false;
         _resultCard.IsVisible = false;
         _status.Text = "Колесо вращается…";
         var round = RouletteRoundEngine.Create(Random.Shared);
-        var startRotation = _wheel.Rotation % 360d;
+        var startRotation = RouletteRoundEngine.Normalize(_wheel.Rotation);
         _wheel.Rotation = startRotation;
-        await _wheel.RotateTo(startRotation + round.TargetRotation, 3300, Easing.CubicOut);
-        _wheel.Rotation %= 360d;
+        var destination = RouletteRoundEngine.ComputeSpinDestination(startRotation, round.TargetRotation);
+        await _wheel.RotateTo(destination, 3300, Easing.CubicOut);
+        if (generation != _spinGeneration)
+        {
+            return;
+        }
+
+        _wheel.Rotation = RouletteRoundEngine.Normalize(round.TargetRotation);
         _resultImage.Source = ImageSource.FromFile(round.Frame.Image);
         _resultTitle.Text = $"Сектор {round.SelectedIndex + 1}: {round.Frame.Name}";
         _resultCard.IsVisible = true;
         _resultCard.Opacity = 0;
         await _resultCard.FadeTo(1, 250);
-        _status.Text = "Сектор колеса и показанная оправа совпадают";
+        if (generation != _spinGeneration)
+        {
+            return;
+        }
+
+        _status.Text = $"Ваш выбор — {round.Frame.Name}";
         _spinButton.Text = "Крутить ещё раз";
         _spinButton.IsEnabled = true;
         _spinning = false;
     }
+
+#if DEBUG
+    internal void BeginCaptureSpin() => _ = SpinAsync();
+#endif
 }
