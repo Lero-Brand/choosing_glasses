@@ -51,7 +51,10 @@ public static class LeroAppSettings
 
         var parsed = enabledValue
             .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(value => Enum.TryParse<LeroGameKind>(value, true, out var game) ? game : (LeroGameKind?)null)
+            .Select(value => Enum.TryParse<LeroGameKind>(value, true, out var game)
+                && Enum.IsDefined(typeof(LeroGameKind), game)
+                    ? game
+                    : (LeroGameKind?)null)
             .Where(game => game.HasValue)
             .Select(game => game!.Value)
             .Distinct()

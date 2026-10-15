@@ -29,12 +29,82 @@ public static class BoxRoundEngine
 
         return new BoxRound(winningBoxId, swaps, Array.IndexOf(positions, winningBoxId));
     }
+
+    public static int[] ApplyRemainingSwaps(
+        IReadOnlyList<int> currentPositions,
+        IReadOnlyList<BoxSwap> swaps,
+        int startIndex)
+    {
+        if (currentPositions.Count != 3)
+        {
+            throw new ArgumentException("Exactly three logical boxes are required.", nameof(currentPositions));
+        }
+
+        if (startIndex < 0 || startIndex > swaps.Count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(startIndex));
+        }
+
+        var result = currentPositions.ToArray();
+        for (var index = startIndex; index < swaps.Count; index++)
+        {
+            var swap = swaps[index];
+            (result[swap.LeftPosition], result[swap.RightPosition]) =
+                (result[swap.RightPosition], result[swap.LeftPosition]);
+        }
+
+        return result;
+    }
+}
+
+public readonly record struct BoxMotionOffset(
+    double FirstX,
+    double FirstY,
+    double SecondX,
+    double SecondY);
+
+public sealed record BoxSwapMotionPlan(
+    double Distance,
+    double VerticalOffset,
+    double RequiredStageHeight)
+{
+    public BoxMotionOffset Sample(int phase, double progress)
+    {
+        var value = Math.Clamp(progress, 0d, 1d);
+        return phase switch
+        {
+            0 => new BoxMotionOffset(0d, -VerticalOffset * value, 0d, VerticalOffset * value),
+            1 => new BoxMotionOffset(Distance * value, -VerticalOffset, -Distance * value, VerticalOffset),
+            2 => new BoxMotionOffset(Distance, -VerticalOffset * (1d - value), -Distance, VerticalOffset * (1d - value)),
+            _ => throw new ArgumentOutOfRangeException(nameof(phase))
+        };
+    }
 }
 
 public static class BoxMotionGeometry
 {
-    public static double RequiredArcHeight(double boxHeight, double margin = 14d) =>
-        Math.Max(70d, Math.Max(0d, boxHeight) / 2d + Math.Max(0d, margin));
+    public static BoxSwapMotionPlan CreateSafePlan(
+        double distance,
+        double firstWidth,
+        double firstHeight,
+        double secondWidth,
+        double secondHeight,
+        double thirdHeight,
+        double clearance = 14d)
+    {
+        var absoluteDistance = Math.Abs(distance);
+        var horizontalExtent = Math.Max(0d, firstWidth) / 2d + Math.Max(0d, secondWidth) / 2d;
+        if (absoluteDistance + 0.001d < horizontalExtent)
+        {
+            throw new ArgumentException("Adjacent boxes already overlap before the swap.", nameof(distance));
+        }
+
+        var safeClearance = Math.Max(0d, clearance);
+        var maxHeight = Math.Max(Math.Max(0d, firstHeight), Math.Max(Math.Max(0d, secondHeight), Math.Max(0d, thirdHeight)));
+        var verticalOffset = Math.Max(70d, maxHeight + safeClearance);
+        var requiredStageHeight = 2d * (verticalOffset + maxHeight / 2d + safeClearance);
+        return new BoxSwapMotionPlan(distance, verticalOffset, requiredStageHeight);
+    }
 }
 
 public sealed record MemoryCardState(int CardId, string PairId, LeroFrame Frame);

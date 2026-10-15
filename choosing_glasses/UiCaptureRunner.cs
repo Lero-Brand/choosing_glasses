@@ -13,9 +13,10 @@ internal static class UiCaptureRunner
         return scene switch
         {
             "menu" or "menu-phone" => new MainPage(),
-            "guess" or "guess-phone" => CreateGuessRound(),
+            "guess" or "guess-phone" or "guess-motion-phone" => CreateGuessRound(),
             "memory" or "memory-phone-landscape" => new MemoryGamePage(),
-            "roulette" or "roulette-9x16" => CreateRouletteRound(),
+            "roulette" or "roulette-9x16" => CreateRouletteRound(false),
+            "roulette-second-9x16" => CreateRouletteRound(true),
             "zodiac" or "zodiac-phone" => new ZodiacSelectionPage(),
             "zodiac-result-phone" => CreateZodiacResult(),
             "auto" or "auto-9x16" => new AutoShowPage(LeroGameKind.Roulette),
@@ -34,10 +35,12 @@ internal static class UiCaptureRunner
                 "menu-phone" => (390d, 844d, 1400, "07-menu-phone-390x844.png"),
                 "guess" => (768d, 1024d, 8500, "02-guess-portrait.png"),
                 "guess-phone" => (360d, 640d, 8500, "08-guess-phone-360x640.png"),
+                "guess-motion-phone" => (360d, 640d, 2200, "15-guess-safe-swap-360x640.png"),
                 "memory" => (1280d, 720d, 2200, "03-memory-landscape.png"),
                 "memory-phone-landscape" => (844d, 390d, 2200, "09-memory-phone-landscape-844x390.png"),
                 "roulette" => (1280d, 720d, 3900, "04-roulette-landscape.png"),
                 "roulette-9x16" => (360d, 640d, 3900, "10-roulette-9x16-360x640.png"),
+                "roulette-second-9x16" => (360d, 640d, 8200, "14-roulette-second-spin-9x16-360x640.png"),
                 "zodiac" => (1024d, 768d, 1200, "05-zodiac-4x3.png"),
                 "zodiac-phone" => (390d, 844d, 1400, "11-zodiac-phone-390x844.png"),
                 "zodiac-result-phone" => (360d, 640d, 1700, "12-zodiac-result-phone-360x640.png"),
@@ -46,6 +49,7 @@ internal static class UiCaptureRunner
                 _ => (768d, 1024d, 1200, "capture.png")
             };
             await ResizeAsync(window, width, height);
+            StartInteractiveScene(window, scene);
             await Task.Delay(delay);
             await CaptureAsync(outputDirectory, fileName);
             File.WriteAllText(Path.Combine(outputDirectory, $"capture-{scene}-complete.txt"), DateTimeOffset.Now.ToString("O"));
@@ -102,16 +106,29 @@ internal static class UiCaptureRunner
 
     private static GuessGlassesPage CreateGuessRound()
     {
-        var page = new GuessGlassesPage();
-        page.Loaded += (_, _) => page.BeginCaptureRound();
-        return page;
+        return new GuessGlassesPage();
     }
 
-    private static RoulettePage CreateRouletteRound()
+    private static RoulettePage CreateRouletteRound(bool secondSpin)
     {
-        var page = new RoulettePage();
-        page.Loaded += (_, _) => page.BeginCaptureSpin();
-        return page;
+        return new RoulettePage();
+    }
+
+    private static void StartInteractiveScene(Window window, string scene)
+    {
+        var page = window.Page is NavigationPage navigationPage
+            ? navigationPage.CurrentPage
+            : window.Page;
+        if (page is GuessGlassesPage guessPage
+            && scene is "guess" or "guess-phone" or "guess-motion-phone")
+        {
+            guessPage.BeginCaptureRound();
+        }
+        else if (page is RoulettePage roulettePage)
+        {
+            if (scene == "roulette-second-9x16") roulettePage.BeginCaptureSecondSpin();
+            else if (scene is "roulette" or "roulette-9x16") roulettePage.BeginCaptureSpin();
+        }
     }
 
     private static ZodiacResultsPage CreateZodiacResult()

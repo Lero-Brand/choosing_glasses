@@ -88,7 +88,11 @@ public sealed class AutoShowPage : ContentPage
         _stageLabel.HorizontalTextAlignment = TextAlignment.Center;
         titleStack.Add(_stageLabel);
         _root.Add(titleStack, 0, 1);
-        _root.Add(_sceneHost, 0, 2);
+        _root.Add(new ScrollView
+        {
+            Content = _sceneHost,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Never
+        }, 0, 2);
         _root.Add(new Label
         {
             Text = "АВТОПОКАЗ · следите за игрой и проверьте себя после паузы",
@@ -143,7 +147,14 @@ public sealed class AutoShowPage : ContentPage
         var boxes = new List<Border>();
         var images = new List<Image>();
         var lids = new List<Border>();
-        var grid = new Grid { ColumnSpacing = Math.Clamp(_viewportWidth * 0.02, 8, 16), VerticalOptions = LayoutOptions.Center };
+        var compact = _viewportWidth < 520;
+        var boxHeight = compact ? 90d : Math.Clamp(_viewportHeight * 0.30, 125, 210);
+        var grid = new Grid
+        {
+            ColumnSpacing = Math.Clamp(_viewportWidth * 0.02, 8, 16),
+            VerticalOptions = LayoutOptions.Center,
+            HeightRequest = 3d * boxHeight + 56d
+        };
         for (var column = 0; column < 3; column++)
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
@@ -174,7 +185,7 @@ public sealed class AutoShowPage : ContentPage
                 StrokeThickness = 2,
                 StrokeShape = new RoundRectangle { CornerRadius = 22 },
                 Padding = 18,
-                HeightRequest = Math.Clamp(_viewportHeight * 0.30, 125, 210),
+                HeightRequest = boxHeight,
                 Content = content
             };
             boxes.Add(box);
@@ -199,14 +210,28 @@ public sealed class AutoShowPage : ContentPage
             var second = boxes[positions[swap.RightPosition]];
             var columnWidth = Math.Max(1, (grid.Width - grid.ColumnSpacing * 2) / 3d);
             var distance = (swap.RightPosition - swap.LeftPosition) * (columnWidth + grid.ColumnSpacing);
-            var arc = BoxMotionGeometry.RequiredArcHeight(Math.Max(first.Height, second.Height));
+            var thirdId = positions.First(id => id != positions[swap.LeftPosition] && id != positions[swap.RightPosition]);
+            var plan = BoxMotionGeometry.CreateSafePlan(
+                distance,
+                first.Width,
+                first.Height,
+                second.Width,
+                second.Height,
+                boxes[thirdId].Height);
+            grid.HeightRequest = Math.Max(grid.HeightRequest, plan.RequiredStageHeight);
+            await Task.Delay(16, token);
             await Task.WhenAll(
-                first.TranslateTo(distance / 2d, -arc, 250, Easing.CubicInOut),
-                second.TranslateTo(-distance / 2d, arc, 250, Easing.CubicInOut));
+                first.TranslateTo(0, -plan.VerticalOffset, 180, Easing.CubicInOut),
+                second.TranslateTo(0, plan.VerticalOffset, 180, Easing.CubicInOut));
             token.ThrowIfCancellationRequested();
             await Task.WhenAll(
-                first.TranslateTo(distance, 0, 250, Easing.CubicInOut),
-                second.TranslateTo(-distance, 0, 250, Easing.CubicInOut));
+                first.TranslateTo(distance, -plan.VerticalOffset, 360, Easing.CubicInOut),
+                second.TranslateTo(-distance, plan.VerticalOffset, 360, Easing.CubicInOut));
+            token.ThrowIfCancellationRequested();
+            await Task.WhenAll(
+                first.TranslateTo(distance, 0, 180, Easing.CubicInOut),
+                second.TranslateTo(-distance, 0, 180, Easing.CubicInOut));
+            token.ThrowIfCancellationRequested();
             Grid.SetColumn(first, swap.RightPosition);
             Grid.SetColumn(second, swap.LeftPosition);
             first.TranslationX = first.TranslationY = 0;

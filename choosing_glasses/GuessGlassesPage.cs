@@ -6,6 +6,16 @@ public sealed class GuessGlassesPage : LeroPage
 {
     private readonly Grid _root = new();
     private readonly Grid _boxesGrid = new();
+    private readonly ScrollView _boxesScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Never };
+    private readonly Grid _header = new()
+    {
+        ColumnDefinitions =
+        {
+            new ColumnDefinition(GridLength.Auto),
+            new ColumnDefinition(GridLength.Star)
+        },
+        ColumnSpacing = 16
+    };
     private readonly Label _statusLabel = LeroUi.Body("Сначала покажем очки. Затем следите за коробкой.");
     private readonly Button _startButton;
     private readonly Button _repeatButton;
@@ -20,6 +30,7 @@ public sealed class GuessGlassesPage : LeroPage
     private double _animationWidth;
     private double _animationHeight;
     private int _roundGeneration;
+    private int _nextSwapIndex;
 
     public GuessGlassesPage()
     {
@@ -55,7 +66,9 @@ public sealed class GuessGlassesPage : LeroPage
 
         var padding = Math.Clamp(width * 0.05, 18, 72);
         _root.Padding = new Thickness(padding, Math.Clamp(height * 0.035, 18, 44));
-        var boxHeight = Math.Clamp(Math.Min(width / 3.5, height * 0.28), 125, 260);
+        var boxHeight = Math.Clamp(Math.Min(width / 3.5, height * 0.28), 90, 260);
+        _boxesGrid.MinimumHeightRequest = 3d * boxHeight + 56d;
+        _boxesGrid.HeightRequest = _boxesGrid.MinimumHeightRequest;
         foreach (var box in _boxes.Values)
         {
             box.HeightRequest = boxHeight;
@@ -70,13 +83,12 @@ public sealed class GuessGlassesPage : LeroPage
         _root.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         _root.RowSpacing = 18;
 
-        var header = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 16 };
-        header.Add(LeroUi.SecondaryButton("← Меню", async (_, _) => await ReturnHomeAsync()));
+        _header.Add(LeroUi.SecondaryButton("← Меню", async (_, _) => await ReturnHomeAsync()));
         var titles = new VerticalStackLayout { Spacing = 2 };
         titles.Add(LeroUi.Eyebrow("Игра 01"));
         titles.Add(LeroUi.Title("Угадай, где очки"));
-        header.Add(titles, 1, 0);
-        _root.Add(header);
+        _header.Add(titles, 1, 0);
+        _root.Add(_header);
 
         _statusLabel.HorizontalTextAlignment = TextAlignment.Center;
         _statusLabel.FontSize = 17;
@@ -93,7 +105,8 @@ public sealed class GuessGlassesPage : LeroPage
             _boxes[boxId] = box;
             _boxesGrid.Add(box, boxId, 0);
         }
-        _root.Add(_boxesGrid, 0, 2);
+        _boxesScroll.Content = _boxesGrid;
+        _root.Add(_boxesScroll, 0, 2);
 
         var actions = new HorizontalStackLayout { HorizontalOptions = LayoutOptions.Center, Spacing = 12 };
         actions.Add(_startButton);
@@ -171,6 +184,7 @@ public sealed class GuessGlassesPage : LeroPage
         _awaitingAnswer = false;
         ResetBoxes();
         _round = BoxRoundEngine.Create(Random.Shared);
+        _nextSwapIndex = 0;
         _roundAnimating = true;
         _animationWidth = Width;
         _animationHeight = Height;
@@ -188,16 +202,22 @@ public sealed class GuessGlassesPage : LeroPage
             }
             _statusLabel.Text = "Следите внимательно…";
 
-            foreach (var swap in _round.Swaps)
+            for (var index = 0; index < _round.Swaps.Count; index++)
             {
                 token.ThrowIfCancellationRequested();
-                await AnimateSwapAsync(swap, token);
+                _nextSwapIndex = index;
+                await AnimateSwapAsync(_round.Swaps[index], token);
+                _nextSwapIndex = index + 1;
                 await Task.Delay(170, token);
             }
 
             _statusLabel.Text = "Где очки? Нажмите на коробку";
             _awaitingAnswer = true;
             _roundAnimating = false;
+            await _boxesScroll.ScrollToAsync(0d, 0d, false);
+            _header.IsVisible = true;
+            _header.Opacity = 1d;
+            _root.InvalidateMeasure();
         }
         catch (OperationCanceledException)
         {
@@ -218,10 +238,21 @@ public sealed class GuessGlassesPage : LeroPage
         var second = _boxes[secondId];
         var columnWidth = Math.Max(1, (_boxesGrid.Width - _boxesGrid.ColumnSpacing * 2) / 3d);
         var distance = (swap.RightPosition - swap.LeftPosition) * (columnWidth + _boxesGrid.ColumnSpacing);
-        var arc = BoxMotionGeometry.RequiredArcHeight(Math.Max(first.Height, second.Height));
+        var thirdId = _boxAtPosition.First(id => id != firstId && id != secondId);
+        var plan = BoxMotionGeometry.CreateSafePlan(
+            distance,
+            first.Width,
+            first.Height,
+            second.Width,
+            second.Height,
+            _boxes[thirdId].Height);
+        _boxesGrid.MinimumHeightRequest = Math.Max(_boxesGrid.MinimumHeightRequest, plan.RequiredStageHeight);
+        _boxesGrid.HeightRequest = _boxesGrid.MinimumHeightRequest;
+        await Task.Delay(16, token);
+
         await Task.WhenAll(
-            first.TranslateTo(distance / 2d, -arc, 240, Easing.CubicInOut),
-            second.TranslateTo(-distance / 2d, arc, 240, Easing.CubicInOut));
+            first.TranslateTo(0, -plan.VerticalOffset, 180, Easing.CubicInOut),
+            second.TranslateTo(0, plan.VerticalOffset, 180, Easing.CubicInOut));
         if (token.IsCancellationRequested)
         {
             first.TranslationX = first.TranslationY = 0;
@@ -229,8 +260,17 @@ public sealed class GuessGlassesPage : LeroPage
         }
         token.ThrowIfCancellationRequested();
         await Task.WhenAll(
-            first.TranslateTo(distance, 0, 240, Easing.CubicInOut),
-            second.TranslateTo(-distance, 0, 240, Easing.CubicInOut));
+            first.TranslateTo(distance, -plan.VerticalOffset, 360, Easing.CubicInOut),
+            second.TranslateTo(-distance, plan.VerticalOffset, 360, Easing.CubicInOut));
+        if (token.IsCancellationRequested)
+        {
+            first.TranslationX = first.TranslationY = 0;
+            second.TranslationX = second.TranslationY = 0;
+        }
+        token.ThrowIfCancellationRequested();
+        await Task.WhenAll(
+            first.TranslateTo(distance, 0, 180, Easing.CubicInOut),
+            second.TranslateTo(-distance, 0, 180, Easing.CubicInOut));
         if (token.IsCancellationRequested)
         {
             first.TranslationX = first.TranslationY = 0;
@@ -335,10 +375,9 @@ public sealed class GuessGlassesPage : LeroPage
             return;
         }
 
-        _round = _round with
-        {
-            FinalWinningPosition = Array.IndexOf(_boxAtPosition, _round.WinningBoxId)
-        };
+        var finalPositions = BoxRoundEngine.ApplyRemainingSwaps(_boxAtPosition, _round.Swaps, _nextSwapIndex);
+        Array.Copy(finalPositions, _boxAtPosition, _boxAtPosition.Length);
+        SnapBoxesToLogicalPositions();
         _awaitingAnswer = true;
         _statusLabel.Text = "Размер экрана изменился. Где очки?";
     }
@@ -353,4 +392,5 @@ public sealed class GuessGlassesPage : LeroPage
             box.TranslationX = box.TranslationY = 0;
         }
     }
+
 }

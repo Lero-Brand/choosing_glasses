@@ -26,10 +26,64 @@ for (var seed = 0; seed < 10_000; seed++)
     Assert(Array.IndexOf(positions, round.WinningBoxId) == round.FinalWinningPosition, "Winning box was lost during swaps.");
 }
 
-foreach (var height in new[] { 0d, 80d, 160d, 260d })
+static bool Overlaps(double ax, double ay, double aw, double ah, double bx, double by, double bw, double bh) =>
+    Math.Abs(ax - bx) < (aw + bw) / 2d - 0.0001d
+    && Math.Abs(ay - by) < (ah + bh) / 2d - 0.0001d;
+
+foreach (var (width, height) in new[] { (72d, 64d), (104d, 90d), (160d, 125d), (210d, 210d), (260d, 180d) })
 {
-    var arc = BoxMotionGeometry.RequiredArcHeight(height);
-    Assert(arc * 2d > height, "Opposite swap paths must have enough vertical separation.");
+    var distance = width + 16d;
+    foreach (var swap in new[] { new BoxSwap(0, 1), new BoxSwap(1, 2) })
+    {
+        var plan = BoxMotionGeometry.CreateSafePlan(distance, width, height, width, height, height);
+        var baseX = new[] { 0d, distance, distance * 2d };
+        for (var phase = 0; phase < 3; phase++)
+        {
+            for (var sample = 0; sample <= 100; sample++)
+            {
+                var offset = plan.Sample(phase, sample / 100d);
+                var centers = new[]
+                {
+                    (X: baseX[0], Y: 0d),
+                    (X: baseX[1], Y: 0d),
+                    (X: baseX[2], Y: 0d)
+                };
+                centers[swap.LeftPosition] = (baseX[swap.LeftPosition] + offset.FirstX, offset.FirstY);
+                centers[swap.RightPosition] = (baseX[swap.RightPosition] + offset.SecondX, offset.SecondY);
+
+                for (var first = 0; first < 3; first++)
+                {
+                    for (var second = first + 1; second < 3; second++)
+                    {
+                        Assert(
+                            !Overlaps(centers[first].X, centers[first].Y, width, height, centers[second].X, centers[second].Y, width, height),
+                            $"Boxes overlap at phase {phase}, sample {sample}, size {width}x{height}.");
+                    }
+                }
+
+                var halfStage = plan.RequiredStageHeight / 2d;
+                Assert(Math.Abs(centers[swap.LeftPosition].Y) + height / 2d <= halfStage, "First box leaves the planned stage bounds.");
+                Assert(Math.Abs(centers[swap.RightPosition].Y) + height / 2d <= halfStage, "Second box leaves the planned stage bounds.");
+            }
+        }
+    }
+}
+
+for (var seed = 0; seed < 2_000; seed++)
+{
+    var round = BoxRoundEngine.Create(new Random(seed));
+    for (var startIndex = 0; startIndex <= round.Swaps.Count; startIndex++)
+    {
+        var partial = new[] { 0, 1, 2 };
+        for (var index = 0; index < startIndex; index++)
+        {
+            var swap = round.Swaps[index];
+            (partial[swap.LeftPosition], partial[swap.RightPosition]) = (partial[swap.RightPosition], partial[swap.LeftPosition]);
+        }
+
+        var completedPositions = BoxRoundEngine.ApplyRemainingSwaps(partial, round.Swaps, startIndex);
+        Assert(Array.IndexOf(completedPositions, round.WinningBoxId) == round.FinalWinningPosition, "Resize changed the preselected box outcome.");
+    }
 }
 
 for (var seed = 0; seed < 2_000; seed++)
@@ -93,6 +147,13 @@ var invalid = new Dictionary<string, string?> { ["LERO_ENABLED_GAMES"] = "nothin
 LeroAppSettings.Configure(name => invalid.GetValueOrDefault(name));
 Assert(LeroAppSettings.EnabledGames.Count == 4, "Invalid game list must fall back to all games.");
 Assert(LeroAppSettings.AutoSceneDuration == TimeSpan.FromSeconds(12), "Invalid duration must use default.");
+
+var numericGarbage = new Dictionary<string, string?> { ["LERO_ENABLED_GAMES"] = "99;-1" };
+LeroAppSettings.Configure(name => numericGarbage.GetValueOrDefault(name));
+Assert(LeroAppSettings.EnabledGames.Count == 4, "Numeric enum garbage must fall back to all defined games.");
+var mixedGames = new Dictionary<string, string?> { ["LERO_ENABLED_GAMES"] = "Guess;99;Zodiac;-1" };
+LeroAppSettings.Configure(name => mixedGames.GetValueOrDefault(name));
+Assert(LeroAppSettings.EnabledGames.SequenceEqual([LeroGameKind.Guess, LeroGameKind.Zodiac]), "Mixed game list must keep only defined names.");
 
 var completed = await TimedOperation.RunAsync(_ => Task.FromResult(Array.Empty<int>()), TimeSpan.FromSeconds(1));
 Assert(completed.Status == TimedOperationStatus.Completed && completed.Value is { Length: 0 }, "Empty catalog result must complete without hanging.");
