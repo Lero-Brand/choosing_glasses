@@ -90,7 +90,9 @@ public static class BoxMotionGeometry
         double secondWidth,
         double secondHeight,
         double thirdHeight,
-        double clearance = 14d)
+        double clearance = 8d,
+        double lidOverhang = 10d,
+        double availableStageHeight = double.PositiveInfinity)
     {
         var absoluteDistance = Math.Abs(distance);
         var horizontalExtent = Math.Max(0d, firstWidth) / 2d + Math.Max(0d, secondWidth) / 2d;
@@ -100,10 +102,23 @@ public static class BoxMotionGeometry
         }
 
         var safeClearance = Math.Max(0d, clearance);
+        var safeLidOverhang = Math.Max(0d, lidOverhang);
         var maxHeight = Math.Max(Math.Max(0d, firstHeight), Math.Max(Math.Max(0d, secondHeight), Math.Max(0d, thirdHeight)));
-        var verticalOffset = Math.Max(70d, maxHeight + safeClearance);
-        var requiredStageHeight = 2d * (verticalOffset + maxHeight / 2d + safeClearance);
+        var verticalOffset = Math.Max(12d, (Math.Max(0d, firstHeight) + Math.Max(0d, secondHeight)) / 4d + safeClearance);
+        var requiredStageHeight = 2d * (verticalOffset + maxHeight / 2d + safeLidOverhang);
+        if (requiredStageHeight > availableStageHeight + 0.001d)
+        {
+            throw new ArgumentException("The safe swap does not fit inside the visible stage.", nameof(availableStageHeight));
+        }
+
         return new BoxSwapMotionPlan(distance, verticalOffset, requiredStageHeight);
+    }
+
+    public static double FitBoxHeight(double availableStageHeight, double preferredHeight, double clearance = 8d, double lidOverhang = 10d)
+    {
+        var maximum = Math.Floor(
+            (Math.Max(0d, availableStageHeight) - 2d * (Math.Max(0d, clearance) + Math.Max(0d, lidOverhang))) / 2d - 2d);
+        return Math.Max(1d, Math.Min(Math.Max(1d, preferredHeight), maximum));
     }
 }
 

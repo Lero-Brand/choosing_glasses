@@ -88,11 +88,7 @@ public sealed class AutoShowPage : ContentPage
         _stageLabel.HorizontalTextAlignment = TextAlignment.Center;
         titleStack.Add(_stageLabel);
         _root.Add(titleStack, 0, 1);
-        _root.Add(new ScrollView
-        {
-            Content = _sceneHost,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Never
-        }, 0, 2);
+        _root.Add(_sceneHost, 0, 2);
         _root.Add(new Label
         {
             Text = "АВТОПОКАЗ · следите за игрой и проверьте себя после паузы",
@@ -147,13 +143,11 @@ public sealed class AutoShowPage : ContentPage
         var boxes = new List<Border>();
         var images = new List<Image>();
         var lids = new List<Border>();
-        var compact = _viewportWidth < 520;
-        var boxHeight = compact ? 90d : Math.Clamp(_viewportHeight * 0.30, 125, 210);
+        var brandLabels = new List<Label>();
         var grid = new Grid
         {
             ColumnSpacing = Math.Clamp(_viewportWidth * 0.02, 8, 16),
-            VerticalOptions = LayoutOptions.Center,
-            HeightRequest = 3d * boxHeight + 56d
+            VerticalOptions = LayoutOptions.Fill
         };
         for (var column = 0; column < 3; column++)
         {
@@ -163,12 +157,12 @@ public sealed class AutoShowPage : ContentPage
                 Source = ImageSource.FromFile(LeroCatalog.OfflineFrames[0].Image),
                 Aspect = Aspect.AspectFit,
                 IsVisible = column == round.WinningBoxId,
-                HeightRequest = Math.Clamp(_viewportHeight * 0.11, 48, 78)
+                HeightRequest = 22
             };
             images.Add(image);
             var lid = new Border
             {
-                HeightRequest = 16,
+                HeightRequest = 6,
                 BackgroundColor = LeroUi.WineDark,
                 StrokeThickness = 0,
                 StrokeShape = new RoundRectangle { CornerRadius = 7 }
@@ -177,24 +171,43 @@ public sealed class AutoShowPage : ContentPage
             var content = new Grid { RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto) } };
             content.Add(lid);
             content.Add(image, 0, 1);
-            content.Add(new Label { Text = "L E R O", TextColor = Colors.White, FontAttributes = FontAttributes.Bold, CharacterSpacing = 4, HorizontalTextAlignment = TextAlignment.Center }, 0, 2);
+            var brandLabel = new Label { Text = "L E R O", TextColor = Colors.White, FontAttributes = FontAttributes.Bold, CharacterSpacing = 2, FontSize = 8, HorizontalTextAlignment = TextAlignment.Center };
+            brandLabels.Add(brandLabel);
+            content.Add(brandLabel, 0, 2);
             var box = new Border
             {
                 BackgroundColor = LeroUi.Wine,
                 Stroke = LeroUi.WineDark,
                 StrokeThickness = 2,
                 StrokeShape = new RoundRectangle { CornerRadius = 22 },
-                Padding = 18,
-                HeightRequest = boxHeight,
+                Padding = 3,
+                MinimumHeightRequest = 0,
+                HeightRequest = 48,
+                VerticalOptions = LayoutOptions.Center,
                 Content = content
             };
             boxes.Add(box);
             grid.Add(box, column, 0);
         }
         SetScene(grid);
+        await Task.Delay(32, token);
+        var availableStageHeight = Math.Max(80d, grid.Height > 0d ? grid.Height : _sceneHost.Height);
+        var columnWidth = Math.Max(1d, (Math.Max(1d, grid.Width) - grid.ColumnSpacing * 2d) / 3d);
+        var boxHeight = BoxMotionGeometry.FitBoxHeight(availableStageHeight, Math.Clamp(columnWidth * 1.02d, 48d, 210d));
+        for (var index = 0; index < boxes.Count; index++)
+        {
+            boxes[index].HeightRequest = boxHeight;
+            boxes[index].Padding = Math.Clamp(boxHeight * 0.07d, 3d, 14d);
+            lids[index].HeightRequest = Math.Clamp(boxHeight * 0.11d, 6d, 18d);
+            images[index].HeightRequest = Math.Clamp(boxHeight * 0.38d, 22d, 64d);
+            brandLabels[index].FontSize = Math.Clamp(boxHeight * 0.10d, 8d, 14d);
+            brandLabels[index].CharacterSpacing = boxHeight < 75d ? 2d : 4d;
+        }
+        await Task.Delay(32, token);
         _stageLabel.Text = "Запомните коробку с очками";
+        var lidLift = Math.Clamp(boxHeight * 0.12d, 6d, 14d);
         await Task.WhenAll(
-            lids[round.WinningBoxId].TranslateTo(0, -14, 220, Easing.CubicOut),
+            lids[round.WinningBoxId].TranslateTo(0, -lidLift, 220, Easing.CubicOut),
             lids[round.WinningBoxId].RotateXTo(-55, 220, Easing.CubicOut));
         await Task.Delay(1450, token);
         images[round.WinningBoxId].IsVisible = false;
@@ -208,8 +221,8 @@ public sealed class AutoShowPage : ContentPage
             token.ThrowIfCancellationRequested();
             var first = boxes[positions[swap.LeftPosition]];
             var second = boxes[positions[swap.RightPosition]];
-            var columnWidth = Math.Max(1, (grid.Width - grid.ColumnSpacing * 2) / 3d);
-            var distance = (swap.RightPosition - swap.LeftPosition) * (columnWidth + grid.ColumnSpacing);
+            var measuredColumnWidth = Math.Max(1, (grid.Width - grid.ColumnSpacing * 2) / 3d);
+            var distance = (swap.RightPosition - swap.LeftPosition) * (measuredColumnWidth + grid.ColumnSpacing);
             var thirdId = positions.First(id => id != positions[swap.LeftPosition] && id != positions[swap.RightPosition]);
             var plan = BoxMotionGeometry.CreateSafePlan(
                 distance,
@@ -217,9 +230,8 @@ public sealed class AutoShowPage : ContentPage
                 first.Height,
                 second.Width,
                 second.Height,
-                boxes[thirdId].Height);
-            grid.HeightRequest = Math.Max(grid.HeightRequest, plan.RequiredStageHeight);
-            await Task.Delay(16, token);
+                boxes[thirdId].Height,
+                availableStageHeight: grid.Height);
             await Task.WhenAll(
                 first.TranslateTo(0, -plan.VerticalOffset, 180, Easing.CubicInOut),
                 second.TranslateTo(0, plan.VerticalOffset, 180, Easing.CubicInOut));
@@ -243,7 +255,7 @@ public sealed class AutoShowPage : ContentPage
         var winner = boxes[round.WinningBoxId];
         images[round.WinningBoxId].IsVisible = true;
         await Task.WhenAll(
-            lids[round.WinningBoxId].TranslateTo(0, -14, 220, Easing.CubicOut),
+            lids[round.WinningBoxId].TranslateTo(0, -lidLift, 220, Easing.CubicOut),
             lids[round.WinningBoxId].RotateXTo(-55, 220, Easing.CubicOut));
         winner.Stroke = LeroUi.Success;
         winner.StrokeThickness = 6;

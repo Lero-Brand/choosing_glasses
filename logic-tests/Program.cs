@@ -62,8 +62,53 @@ foreach (var (width, height) in new[] { (72d, 64d), (104d, 90d), (160d, 125d), (
                 }
 
                 var halfStage = plan.RequiredStageHeight / 2d;
-                Assert(Math.Abs(centers[swap.LeftPosition].Y) + height / 2d <= halfStage, "First box leaves the planned stage bounds.");
-                Assert(Math.Abs(centers[swap.RightPosition].Y) + height / 2d <= halfStage, "Second box leaves the planned stage bounds.");
+                Assert(Math.Abs(centers[swap.LeftPosition].Y) + height / 2d + 10d <= halfStage, "First box or lid leaves the planned stage bounds.");
+                Assert(Math.Abs(centers[swap.RightPosition].Y) + height / 2d + 10d <= halfStage, "Second box or lid leaves the planned stage bounds.");
+            }
+        }
+    }
+}
+
+foreach (var (viewportWidth, viewportHeight) in new[] { (360d, 640d), (390d, 844d), (844d, 390d) })
+{
+    var landscape = viewportWidth > viewportHeight;
+    var stageWidth = viewportWidth - (landscape ? 96d : 48d);
+    var stageHeight = viewportHeight - (landscape ? 170d : 300d);
+    var spacing = 12d;
+    var columnWidth = (stageWidth - spacing * 2d) / 3d;
+    var boxHeight = BoxMotionGeometry.FitBoxHeight(stageHeight, Math.Min(columnWidth, 210d));
+    var plan = BoxMotionGeometry.CreateSafePlan(
+        columnWidth + spacing,
+        columnWidth,
+        boxHeight,
+        columnWidth,
+        boxHeight,
+        boxHeight,
+        availableStageHeight: stageHeight);
+    Assert(plan.RequiredStageHeight <= stageHeight, $"Safe motion does not fit viewport {viewportWidth}x{viewportHeight}.");
+
+    foreach (var swap in new[] { new BoxSwap(0, 1), new BoxSwap(1, 2) })
+    {
+        var baseX = new[] { 0d, columnWidth + spacing, 2d * (columnWidth + spacing) };
+        for (var phase = 0; phase < 3; phase++)
+        {
+            for (var sample = 0; sample <= 100; sample++)
+            {
+                var offset = plan.Sample(phase, sample / 100d);
+                var centers = new[] { (X: baseX[0], Y: 0d), (X: baseX[1], Y: 0d), (X: baseX[2], Y: 0d) };
+                centers[swap.LeftPosition] = (baseX[swap.LeftPosition] + offset.FirstX, offset.FirstY);
+                centers[swap.RightPosition] = (baseX[swap.RightPosition] + offset.SecondX, offset.SecondY);
+                for (var first = 0; first < 3; first++)
+                {
+                    for (var second = first + 1; second < 3; second++)
+                    {
+                        Assert(!Overlaps(centers[first].X, centers[first].Y, columnWidth, boxHeight, centers[second].X, centers[second].Y, columnWidth, boxHeight), $"Viewport {viewportWidth}x{viewportHeight} contains an overlap.");
+                    }
+                }
+
+                var halfStage = stageHeight / 2d;
+                Assert(Math.Abs(centers[swap.LeftPosition].Y) + boxHeight / 2d + 10d <= halfStage, $"Upper/lower box leaves viewport {viewportWidth}x{viewportHeight}.");
+                Assert(Math.Abs(centers[swap.RightPosition].Y) + boxHeight / 2d + 10d <= halfStage, $"Upper/lower box leaves viewport {viewportWidth}x{viewportHeight}.");
             }
         }
     }

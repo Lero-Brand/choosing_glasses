@@ -13,13 +13,14 @@ internal static class UiCaptureRunner
         return scene switch
         {
             "menu" or "menu-phone" => new MainPage(),
-            "guess" or "guess-phone" or "guess-motion-phone" => CreateGuessRound(),
+            "guess" or "guess-phone" or "guess-motion-phone" or "guess-motion-landscape" or "guess-motion-390" => CreateGuessRound(),
             "memory" or "memory-phone-landscape" => new MemoryGamePage(),
             "roulette" or "roulette-9x16" => CreateRouletteRound(false),
             "roulette-second-9x16" => CreateRouletteRound(true),
             "zodiac" or "zodiac-phone" => new ZodiacSelectionPage(),
             "zodiac-result-phone" => CreateZodiacResult(),
             "auto" or "auto-9x16" => new AutoShowPage(LeroGameKind.Roulette),
+            "auto-guess-phone" => new AutoShowPage(LeroGameKind.Guess),
             _ => new MainPage()
         };
     }
@@ -35,7 +36,9 @@ internal static class UiCaptureRunner
                 "menu-phone" => (390d, 844d, 1400, "07-menu-phone-390x844.png"),
                 "guess" => (768d, 1024d, 8500, "02-guess-portrait.png"),
                 "guess-phone" => (360d, 640d, 8500, "08-guess-phone-360x640.png"),
-                "guess-motion-phone" => (360d, 640d, 2200, "15-guess-safe-swap-360x640.png"),
+                "guess-motion-phone" => (360d, 640d, 1200, "15-guess-safe-swap-360x640.png"),
+                "guess-motion-landscape" => (844d, 390d, 1200, "16-guess-safe-swap-landscape-844x390.png"),
+                "guess-motion-390" => (390d, 844d, 1200, "17-guess-safe-swap-390x844.png"),
                 "memory" => (1280d, 720d, 2200, "03-memory-landscape.png"),
                 "memory-phone-landscape" => (844d, 390d, 2200, "09-memory-phone-landscape-844x390.png"),
                 "roulette" => (1280d, 720d, 3900, "04-roulette-landscape.png"),
@@ -46,6 +49,7 @@ internal static class UiCaptureRunner
                 "zodiac-result-phone" => (360d, 640d, 1700, "12-zodiac-result-phone-360x640.png"),
                 "auto" => (1024d, 768d, 4000, "06-auto-roulette-4x3.png"),
                 "auto-9x16" => (360d, 640d, 4000, "13-auto-9x16-360x640.png"),
+                "auto-guess-phone" => (360d, 640d, 3300, "18-auto-guess-safe-swap-360x640.png"),
                 _ => (768d, 1024d, 1200, "capture.png")
             };
             await ResizeAsync(window, width, height);
@@ -120,9 +124,10 @@ internal static class UiCaptureRunner
             ? navigationPage.CurrentPage
             : window.Page;
         if (page is GuessGlassesPage guessPage
-            && scene is "guess" or "guess-phone" or "guess-motion-phone")
+            && scene is "guess" or "guess-phone" or "guess-motion-phone" or "guess-motion-landscape" or "guess-motion-390")
         {
-            guessPage.BeginCaptureRound();
+            if (scene.StartsWith("guess-motion", StringComparison.OrdinalIgnoreCase)) guessPage.BeginCaptureExtreme();
+            else guessPage.BeginCaptureRound();
         }
         else if (page is RoulettePage roulettePage)
         {
