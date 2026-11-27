@@ -19,7 +19,7 @@ public static class BoxRoundEngine
     public static BoxRound Create(Random random)
     {
         var winningBoxId = random.Next(0, 3);
-        var swaps = Patterns[random.Next(Patterns.Length)];
+        var swaps = Patterns[random.Next(Patterns.Length)].ToArray();
         var positions = new[] { 0, 1, 2 };
         foreach (var swap in swaps)
         {
@@ -133,15 +133,27 @@ public static class MemoryRoundEngine
             throw new ArgumentOutOfRangeException(nameof(pairCount));
         }
 
-        var frames = LeroCatalog.OfflineFrames
-            .OrderBy(_ => random.Next())
-            .Take(pairCount)
-            .ToArray();
-        return frames
-            .SelectMany(frame => new[] { frame, frame })
-            .OrderBy(_ => random.Next())
-            .Select((frame, index) => new MemoryCardState(index, frame.Id, frame))
-            .ToArray();
+        var frames = LeroCatalog.OfflineFrames.ToArray();
+        Shuffle(frames, random);
+
+        var deck = new LeroFrame[pairCount * 2];
+        for (var index = 0; index < pairCount; index++)
+        {
+            deck[index * 2] = frames[index];
+            deck[index * 2 + 1] = frames[index];
+        }
+
+        Shuffle(deck, random);
+        return deck.Select((frame, index) => new MemoryCardState(index, frame.Id, frame)).ToArray();
+    }
+
+    private static void Shuffle<T>(T[] items, Random random)
+    {
+        for (var index = items.Length - 1; index > 0; index--)
+        {
+            var other = random.Next(index + 1);
+            (items[index], items[other]) = (items[other], items[index]);
+        }
     }
 }
 
